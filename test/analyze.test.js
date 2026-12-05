@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { analyzeEmail } from "../src/analyze.js";
-import { OWNER, bancolombiaEmail, buildEmail, gmailConfirmationEmail, nequiNegociosEmail, nequiNegociosHtml, nequiPersonalEmail, resolverFor, sign } from "./fixtures.js";
+import { OWNER, bancolombiaEmail, buildEmail, gmailConfirmationEmail, nequiNegociosEmail, yahooVerificationEmail, nequiNegociosHtml, nequiPersonalEmail, resolverFor, sign } from "./fixtures.js";
 
 const opts = { ownerEmails: [OWNER], resolver: resolverFor() };
 
@@ -108,4 +108,37 @@ test("Gmail forwarding confirmation: the code is read", async () => {
 test("garbage doesn't throw", async () => {
   const r = await analyzeEmail(Buffer.from("not an email at all"), opts);
   assert.equal(r.ok, false);
+});
+
+test("Yahoo verification: read only from Yahoo's system senders, signed by Yahoo", async () => {
+  const opts = { ownerEmails: [OWNER], resolver: resolverFor(), address: "pagos-test@pagos.example.com" };
+  const r = await analyzeEmail(await yahooVerificationEmail(), opts);
+  assert.equal(r.reason, "yahoo_forwarding_confirmation");
+  assert.equal(r.code, "482913");
+  assert.equal(r.link, "https://login.yahoo.com/account/forwarding/verify?t=abc123");
+  assert.match(r.text, /482913/, "the full text is there to read");
+
+  const noreply = await analyzeEmail(await yahooVerificationEmail({ from: "Yahoo <no-reply@yahoo.com>", domain: "yahoo.com", text: "Haz clic para verificar." }), opts);
+  assert.equal(noreply.reason, "yahoo_forwarding_confirmation");
+  assert.equal(noreply.code, null);
+
+  // A link to anywhere else is never offered as the confirmation link.
+  const phishing = await analyzeEmail(await yahooVerificationEmail({ text: "Verifica en https://evil.example/verify" }), opts);
+  assert.equal(phishing.link, null);
+
+  // Unsigned, or signed by someone else: not Yahoo.
+  const fake = await analyzeEmail(Buffer.from(buildEmail({ from: "no-reply@cc.yahoo-inc.com", subject: "Verifica", text: "Código 111111" })), opts);
+  assert.notEqual(fake.reason, "yahoo_forwarding_confirmation");
+  const otherSigner = await analyzeEmail(await yahooVerificationEmail({ domain: "evil.example" }), opts);
+  assert.notEqual(otherSigner.reason, "yahoo_forwarding_confirmation");
+
+  // A person writing from @yahoo.com (Yahoo Plus forwards the whole mailbox): not a Yahoo system email.
+  const person = await analyzeEmail(await yahooVerificationEmail({ from: "Amiga <amiga.prueba@yahoo.com>", domain: "yahoo.com", text: "Hola, mi código del gimnasio es 123456" }), opts);
+  assert.equal(person.reason, "not_a_bank");
+
+  // Yahoo's own mail to the owner's mailbox (a sign-in code), forwarded with everything else: never read as the verification.
+  const signIn = await analyzeEmail(await yahooVerificationEmail({ to: "dueno.prueba@yahoo.com", text: "Tu código para iniciar sesión es 777777" }), opts);
+  assert.equal(signIn.reason, "not_a_bank");
+  // Without knowing the inbound address (the .eml checker), nothing is taken as Yahoo's verification.
+  assert.equal((await analyzeEmail(await yahooVerificationEmail(), { ...opts, address: null })).reason, "not_a_bank");
 });

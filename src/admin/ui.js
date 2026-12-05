@@ -79,6 +79,7 @@ export const REASON_LABEL = {
   account_disabled: "Cuenta receptora desactivada",
   ambiguous_headers: "Cabeceras duplicadas",
   gmail_forwarding_confirmation: "Confirmación de reenvío de Gmail",
+  yahoo_forwarding_confirmation: "Correo de Yahoo (verificación de reenvío)",
   unreadable: "Correo ilegible",
   dkim_error: "Error verificando la firma",
 };

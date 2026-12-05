@@ -794,7 +794,7 @@ export function openStore(path, { masterKey } = {}) {
     },
     countSince(iso, appIds) {
       const f = appIds ? inList("source", appIds) : { sql: "1", args: [] };
-      return one(`SELECT COUNT(*) AS n FROM inbox WHERE received_at >= ? AND reason != 'gmail_forwarding_confirmation' AND ${f.sql}`, iso, ...f.args).n;
+      return one(`SELECT COUNT(*) AS n FROM inbox WHERE received_at >= ? AND reason NOT IN ('gmail_forwarding_confirmation', 'yahoo_forwarding_confirmation') AND ${f.sql}`, iso, ...f.args).n;
     },
   };
 

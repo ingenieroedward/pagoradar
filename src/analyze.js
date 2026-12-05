@@ -6,6 +6,16 @@ import { BANK_IDS, domainIn, parsersFor } from "./parsers/index.js";
 
 const addr = (s) => String(s || "").trim().toLowerCase();
 
+/** Domains that sign Yahoo's own mail (and host its verification links). */
+const YAHOO_DOMAINS = ["yahoo.com", "yahoo-inc.com", "yahooinc.com"];
+
+/** Yahoo's system senders: any address on its corporate domains, or a no-reply one on yahoo.com. Never a person's mailbox. */
+function isYahooSystemSender(from) {
+  const [local, domain = ""] = from.split("@");
+  if (domainIn(domain, ["yahoo-inc.com", "yahooinc.com"])) return true;
+  return domainIn(domain, ["yahoo.com"]) && /no-?reply/.test(local);
+}
+
 /**
  * Reads one raw email and decides whether it is a genuine payment notice for this source:
  *
@@ -17,7 +27,7 @@ const addr = (s) => String(s || "").trim().toLowerCase();
  *
  * Returns { ok: true, payment } or { ok: false, reason, ... } — never throws on bad input.
  */
-export async function analyzeEmail(raw, { ownerEmails = [], banks = BANK_IDS, resolver, now } = {}) {
+export async function analyzeEmail(raw, { ownerEmails = [], banks = BANK_IDS, resolver, now, address = null } = {}) {
   let mail;
   try {
     mail = await PostalMime.parse(raw);
@@ -64,6 +74,31 @@ export async function analyzeEmail(raw, { ownerEmails = [], banks = BANK_IDS, re
   }
 
   const fromDomain = from.split("@")[1] ?? "";
+
+  // Yahoo's forwarding verification, so a Yahoo Mail Plus owner can confirm forwarding here. Yahoo forwards the whole
+  // mailbox, so only a Yahoo system sender, signed by Yahoo, writing to this very inbound address counts: the owner's
+  // forwarded mail (sign-in codes included) is addressed to their own mailbox, and a person on @yahoo.com is not a system sender.
+  const toInbound = Boolean(address) && (mail.to ?? []).some((t) => addr(t.address) === addr(address));
+  if (toInbound && isYahooSystemSender(from)) {
+    const signed = auth.dkim.results.some((r) => r.status?.result === "pass" && !r.canonBodyLengthLimited && domainIn(r.signingDomain, YAHOO_DOMAINS));
+    if (signed) {
+      const code =
+        text.match(/(?:c[óo]digo|code)[^0-9]{0,60}(\d{4,12})\b/i)?.[1] ??
+        subject.match(/\b(\d{6,9})\b/)?.[1] ??
+        null;
+      const links = [...((mail.html ?? "").replace(/&amp;/g, "&") + "\n" + text).matchAll(/https:\/\/[a-z0-9.-]+\/[^\s"'<>)]+/gi)].map((m) => m[0]);
+      const yahooLinks = links.filter((u) => {
+        try {
+          return domainIn(new URL(u).hostname, YAHOO_DOMAINS);
+        } catch {
+          return false;
+        }
+      });
+      const link = yahooLinks.find((u) => /verif|confirm|forward/i.test(u)) ?? null;
+      return { ok: false, reason: "yahoo_forwarding_confirmation", code, link, ...base };
+    }
+  }
+
   const good = auth.dkim.results.filter(
     (r) =>
       r.status?.result === "pass" &&

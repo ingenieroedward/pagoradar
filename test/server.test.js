@@ -8,7 +8,7 @@ import { deliverDue, makeEvent, queueEvent, RETRY_DELAYS_MS, verifySignature } f
 import { importLegacySources } from "../src/importLegacy.js";
 import { masterKeyFrom } from "../src/security.js";
 import { deliver } from "../worker/src/index.js";
-import { OWNER, bancolombiaEmail, buildEmail, gmailConfirmationEmail, nequiNegociosEmail, resolverFor } from "./fixtures.js";
+import { OWNER, bancolombiaEmail, buildEmail, gmailConfirmationEmail, nequiNegociosEmail, resolverFor, yahooVerificationEmail } from "./fixtures.js";
 
 const INGEST_SECRET = "i".repeat(40);
 const API_KEY = "k".repeat(32);
@@ -117,6 +117,30 @@ test("forged, foreign and unknown-address emails are rejected and kept in the in
   assert.equal(inbox[3].snippet, null, "text of forged emails is not kept");
   const account = store.accounts.byAddress(ADDRESS);
   assert.equal(account.confirmationCode, "987654321", "the Gmail code is shown on the account");
+});
+
+test("Yahoo verification reaches the account: code and link shown, text kept; a person's Yahoo mail isn't", async () => {
+  await rawIngest(await yahooVerificationEmail({ to: ADDRESS }));
+  const account = store.accounts.byAddress(ADDRESS);
+  assert.equal(account.confirmationCode, "482913");
+  assert.equal(account.confirmationLink, "https://login.yahoo.com/account/forwarding/verify?t=abc123");
+  const [yahoo] = store.inbox.list();
+  assert.equal(yahoo.reason, "yahoo_forwarding_confirmation");
+  assert.match(yahoo.snippet, /482913/);
+
+  // Without a code or link we can find, the account keeps what it had and the text is still there to read.
+  await rawIngest(await yahooVerificationEmail({ to: ADDRESS, text: "Abre Yahoo Mail para terminar." }));
+  assert.equal(store.accounts.byAddress(ADDRESS).confirmationCode, "482913");
+  assert.match(store.inbox.list()[0].snippet, /Abre Yahoo Mail/);
+
+  await rawIngest(await yahooVerificationEmail({ to: ADDRESS, from: "amiga.prueba@yahoo.com", domain: "yahoo.com", text: "Privado: 555555" }));
+  const [personal] = store.inbox.list();
+  assert.equal(personal.reason, "not_a_bank");
+  assert.equal(personal.snippet, null, "personal mail forwarded by Yahoo is not kept");
+
+  await rawIngest(await yahooVerificationEmail({ to: "dueno.prueba@yahoo.com", text: "Tu código para iniciar sesión es 777777" }), ADDRESS);
+  assert.equal(store.inbox.list()[0].snippet, null, "Yahoo's sign-in codes for the owner are not kept");
+  assert.equal(store.accounts.byAddress(ADDRESS).confirmationCode, "482913");
 });
 
 test("GET /v1/payments with the app's API key (the imported legacy key works)", async () => {

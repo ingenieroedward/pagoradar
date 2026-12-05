@@ -193,6 +193,15 @@ página de la cuenta trae la guía con todo para copiar:
    la dirección.
 4. Un pago pequeño de prueba: con el primer aviso válido la cuenta pasa a **Activa**.
 
+**¿El banco avisa a un correo de Yahoo?** Yahoo solo reenvía con **Yahoo Mail Plus** (de pago) y no tiene filtros
+de reenvío: reenvía todo el buzón. En Yahoo Mail → *Más configuraciones → Buzones →* el buzón principal → *Reenvío*,
+pon la dirección de la cuenta y **Verificar**. El código o el enlace de Yahoo aparece en la página de la cuenta,
+como el de Gmail (y llega `account.confirmation_code`); si Yahoo no trae ninguno que se pueda leer, el texto completo
+queda en **Correos**. Solo se lee así el correo que Yahoo mismo (sus remitentes de sistema, firmados por Yahoo) le
+escribe a la dirección de la cuenta; los demás correos del buzón, incluidos los códigos de inicio de sesión de
+Yahoo del dueño, se descartan sin guardar su contenido. Pon el correo de Yahoo como correo
+dueño de la cuenta y haz un pago de prueba: el aviso cuenta solo si la firma del banco llega intacta.
+
 **Si una cuenta deja de recibir avisos:** cada cuenta tiene un plazo (7 días por defecto; 1 a 30 días o nunca,
 en **Configuración de la cuenta**). Pasado ese plazo sin un aviso válido aparece **Sin avisos** en la cuenta y en
 **Inicio**, y tu app recibe `account.silent`, una vez por silencio. Inicio también avisa si llegó un aviso real
@@ -201,7 +210,8 @@ del banco que no se pudo leer, porque ese pago no quedó registrado. No se enví
 ¿Un aviso que no se entiende o se rechaza? Súbelo en **Probar un aviso (.eml)** de la cuenta (en
 Gmail, ⋮ → *Descargar mensaje*) o mira el motivo en **Correos**. Motivos: `dkim_failed` (sin firma
 válida), `weak_signature`, `not_a_bank`, `not_owner` (aviso de otra cuenta), `unrecognized` (formato
-nuevo), `not_approved`, `unknown_address`, `account_disabled`, `ambiguous_headers`.
+nuevo), `not_approved`, `unknown_address`, `account_disabled`, `ambiguous_headers`. Las verificaciones de reenvío
+(`gmail_forwarding_confirmation`, `yahoo_forwarding_confirmation`) también quedan en **Correos**.
 
 ## Para tus apps
 
@@ -245,7 +255,7 @@ nuevo), `not_approved`, `unknown_address`, `account_disabled`, `ambiguous_header
 - `type`:
   - `payment.received`: un pago (en `data`; `data.account.tenantRef` dice de cuál de tus clientes es);
   - `payment.test`: el evento de prueba (no lo tomes como pago real);
-  - `account.confirmation_code`: llegó el código de Gmail de una cuenta (`data.code`, `data.link`),
+  - `account.confirmation_code`: llegó el código de Gmail (o Yahoo) de una cuenta (`data.code`, `data.link`),
     para mostrárselo a tu cliente;
   - `account.activated`: llegó el primer aviso válido de una cuenta;
   - `account.silent`: una cuenta activa lleva demasiado sin avisos válidos (`data.lastEmailAt`, `data.silentAfterHours`);
