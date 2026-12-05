@@ -41,16 +41,18 @@ export async function ingestEmail(store, raw, to, { resolver, publicUrl = null, 
   const account = store.accounts.byAddress(address);
   const app = account ? store.apps.get(account.appId) : null;
   const active = account && account.status !== "disabled" && app?.active;
-  const result = await analyzeEmail(raw, { ownerEmails: account?.ownerEmails ?? [], banks: account?.banks, resolver });
+  const result = await analyzeEmail(raw, { ownerEmails: account?.ownerEmails ?? [], banks: account?.banks, resolver, address });
 
-  if (result.reason === "gmail_forwarding_confirmation") {
+  if (result.reason === "gmail_forwarding_confirmation" || result.reason === "yahoo_forwarding_confirmation") {
+    const provider = result.reason === "gmail_forwarding_confirmation" ? "Gmail" : "Yahoo";
     store.inbox.add({ appId: app?.id, accountId: account?.id, reason: result.reason, from: result.from, subject: result.subject, code: result.code, link: result.link, snippet: result.text });
-    if (account) {
+    // Yahoo may write without a code or link we can find: its text stays in Correos, but there's nothing to put on the account.
+    if (account && (provider === "Gmail" || result.code || result.link)) {
       store.accounts.recordConfirmation(account.id, result.code, result.link);
       queueEvent(store, app, makeEvent("account.confirmation_code", app.id, { account: { id: account.id, name: account.name, tenantRef: account.tenantRef, address }, code: result.code, link: result.link }));
       void deliverDue(store, { log }).catch(() => {});
     }
-    log(`Gmail pide confirmar el reenvío hacia ${address}. Código: ${result.code ?? "(no se encontró)"} · Asunto: ${result.subject}`);
+    log(`${provider} pide confirmar el reenvío hacia ${address}. Código: ${result.code ?? "(no se encontró)"} · Asunto: ${result.subject}`);
     if (result.link) log(`…o abre este enlace para confirmarlo: ${result.link}`);
     return { result: "rejected", reason: result.reason };
   }

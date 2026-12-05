@@ -11,7 +11,7 @@ export const OWNER = "dueno.prueba@gmail.com";
 export const SELECTOR = "test";
 
 /** DNS for the tests: our key at test._domainkey.<any domain in `domains`>. */
-export function resolverFor(domains = ["notificaciones.nequi.com.co", "an.notificacionesbancolombia.com", "evil.example", "google.com"]) {
+export function resolverFor(domains = ["notificaciones.nequi.com.co", "an.notificacionesbancolombia.com", "evil.example", "google.com", "yahoo.com", "yahoo-inc.com"]) {
   return async (name, type) => {
     const n = name.toLowerCase();
     if (type === "TXT" && domains.some((d) => n === `${SELECTOR}._domainkey.${d}`)) return [[`v=DKIM1; k=rsa; p=${PUBLIC_B64}`]];
@@ -79,3 +79,7 @@ export const bancolombiaEmail = (o = {}, h = {}) =>
 /** Gmail's forwarding confirmation, signed by google.com (as the real one is). */
 export const gmailConfirmationEmail = ({ subject = "(#123456789) Confirmación de reenvío de Gmail", text = "Código de confirmación: 123456789\r\nPara permitir...", html, to = "pagos-test@pagos.example.com" } = {}) =>
   sign(buildEmail({ from: "Equipo de Gmail <forwarding-noreply@google.com>", to, subject, text, html }), "google.com", { headerList: "From:To:Subject:Date:Message-ID" });
+
+/** A Yahoo system email (forwarding verification), signed by yahoo-inc.com. The real format isn't known yet: code and link are best effort. */
+export const yahooVerificationEmail = ({ from = "Yahoo <no-reply@cc.yahoo-inc.com>", subject = "Verifica tu dirección de reenvío", text = "Tu código de verificación es 482913.\r\nO confirma aquí: https://login.yahoo.com/account/forwarding/verify?t=abc123", to = "pagos-test@pagos.example.com", domain = "yahoo-inc.com" } = {}) =>
+  sign(buildEmail({ from, to, subject, text }), domain, { headerList: "From:To:Subject:Date:Message-ID" });

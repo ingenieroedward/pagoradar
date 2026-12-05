@@ -142,7 +142,7 @@ Content-Type: application/json</code></pre>
       <tr><td><code>banks</code> <span class="type">lista</span></td><td><code>nequi_negocios</code>, <code>nequi</code>, <code>bancolombia</code>.</td></tr>
       <tr><td><code>tenantRef</code> <span class="type">texto · null</span></td><td>Tu id del cliente (hasta 120).</td></tr>
       <tr><td><code>status</code> <span class="type">texto</span></td><td><code>pending</code> (falta el primer aviso) → <code>active</code>, o <code>disabled</code>.</td></tr>
-      <tr><td><code>confirmationCode</code>, <code>confirmationLink</code> <span class="type">texto · null</span></td><td>El código que Gmail manda al agregar la dirección de reenvío, para mostrárselo a tu cliente.</td></tr>
+      <tr><td><code>confirmationCode</code>, <code>confirmationLink</code> <span class="type">texto · null</span></td><td>El código (o el enlace) que Gmail o Yahoo Mail Plus manda al agregar la dirección de reenvío, para mostrárselo a tu cliente.</td></tr>
       <tr><td><code>payKey</code>, <code>payHolder</code> <span class="type">texto · null</span></td><td>Llave Bre-B y titular que ven los clientes en la página de pago (hasta 80).</td></tr>
       <tr><td><code>setup.forwardTo</code>, <code>setup.gmailFilterFrom</code></td><td>Lo que tu app muestra en la guía: la dirección y el texto del filtro de Gmail (remitentes del banco).</td></tr>
       <tr><td><code>lastEmailAt</code>, <code>lastPaymentAt</code>, <code>createdAt</code></td><td>Fechas ISO o null.</td></tr>
@@ -353,7 +353,7 @@ Content-Type: application/json</code></pre>
       <tr><td><code>payment.received</code></td><td>Un <a href="#pagos">pago</a>, con <code>account</code> (<code>id</code>, <code>name</code>, <code>tenantRef</code>) y <code>charge</code> (<code>{ id, reference }</code> o <code>null</code>).</td></tr>
       <tr><td><code>charge.paid</code></td><td>El <a href="#cobros">cobro</a> pagado, con <code>payment</code>, <code>late</code> y <code>manual</code> (si se asoció a mano). Mira <code>match</code> y <code>paidAmount</code>.</td></tr>
       <tr><td><code>charge.expired</code></td><td>El cobro que venció sin pago (<code>status: "expired"</code>), con los mismos campos que el cobro. Llega a más tardar unos 15 segundos después de <code>expiresAt</code>. Libera tu pedido o reserva, pero ten en cuenta que en los 30 minutos siguientes aún puede llegar <code>charge.paid</code> con <code>late: true</code>, si el cliente pagó a tiempo y el aviso del banco tardó.</td></tr>
-      <tr><td><code>account.confirmation_code</code></td><td><code>{ account, code, link }</code>: el código de Gmail para mostrarle a tu cliente.</td></tr>
+      <tr><td><code>account.confirmation_code</code></td><td><code>{ account, code, link }</code>: el código de Gmail o Yahoo para mostrarle a tu cliente (puede venir solo <code>link</code>).</td></tr>
       <tr><td><code>account.activated</code></td><td><code>{ account }</code>: llegó el primer aviso válido; la cuenta está lista.</td></tr>
       <tr><td><code>account.silent</code></td><td><code>{ account, lastEmailAt, silentAfterHours }</code>: una cuenta activa lleva más de ese plazo sin avisos válidos. Puede ser un filtro de Gmail roto, o simplemente que nadie pagó. Llega una vez por silencio; un aviso nuevo lo reinicia.</td></tr>
       <tr><td><code>payment.test</code></td><td>Datos de prueba. No es un pago real.</td></tr>

@@ -1092,7 +1092,7 @@ function accountPage(s, id, { error = null } = {}) {
     <li>Gmail → ⚙️ <b>Ver toda la configuración</b> → <b>Reenvío y correo POP/IMAP</b> → <b>Agregar una dirección de reenvío</b>: ${copyable(a.address)}</li>
     <li>Gmail manda un código de confirmación a esa dirección; aparece aquí:
       ${a.confirmationCode || a.confirmationLink
-        ? html`<div class="secret mt">${a.confirmationCode ? html`<p>Código: <b class="big">${a.confirmationCode}</b> <button type="button" class="btn btn-small" data-copy="${a.confirmationCode}">Copiar</button></p>` : ""}${a.confirmationLink ? html`<p class="small">O abre este enlace con la sesión de Gmail iniciada: <a href="${a.confirmationLink}" target="_blank" rel="noopener noreferrer">confirmar reenvío</a></p>` : ""}<p class="muted small">Recibido ${fmtDate(a.confirmationAt)}</p></div>`
+        ? html`<div class="secret mt">${a.confirmationCode ? html`<p>Código: <b class="big">${a.confirmationCode}</b> <button type="button" class="btn btn-small" data-copy="${a.confirmationCode}">Copiar</button></p>` : ""}${a.confirmationLink ? html`<p class="small">O abre este enlace con la sesión del correo del dueño iniciada: <a href="${a.confirmationLink}" target="_blank" rel="noopener noreferrer">confirmar reenvío</a></p>` : ""}<p class="muted small">Recibido ${fmtDate(a.confirmationAt)}</p></div>`
         : html`<p class="muted">Esperando el correo de Gmail… (la página se actualiza sola)</p>`}
       <p class="small muted">Deja marcado "Inhabilitar reenvío": solo se reenvía con el filtro del siguiente paso.</p>
     </li>
@@ -1100,7 +1100,15 @@ function accountPage(s, id, { error = null } = {}) {
     <li>${a.status === "active"
       ? html`${badge("Listo", "ok")} Primer aviso recibido. Último: ${fmtDate(a.lastEmailAt)}`
       : html`Haz un pago pequeño de prueba: cuando llegue el primer aviso válido, la cuenta pasa a <b>Activa</b>.`}</li>
-  </ol>`;
+  </ol>
+  <details class="mt"><summary>¿El banco avisa a un correo de Yahoo?</summary>
+    <p class="small">Yahoo solo reenvía con <b>Yahoo Mail Plus</b> (de pago) y no tiene filtros de reenvío: reenvía todo el buzón. pagoradar descarta lo que no es del banco sin guardar su contenido.</p>
+    <ol class="steps">
+      <li>Yahoo Mail → ⚙️ <b>Más configuraciones</b> → <b>Buzones</b> → el buzón principal → <b>Reenvío</b>: ${copyable(a.address)} → <b>Verificar</b>.</li>
+      <li>El código o el enlace de verificación de Yahoo aparece arriba, en el paso 2. Si no aparece, mira el texto completo en <b>Correos rechazados</b>, más abajo.</li>
+      <li>Haz un pago pequeño de prueba, como con Gmail.</li>
+    </ol>
+  </details>`;
   return page(s, {
     title: a.name,
     active: "/accounts",
@@ -1117,7 +1125,7 @@ function accountPage(s, id, { error = null } = {}) {
         </div>
         ${a.status === "active"
           ? html`<details class="setup"><summary>${a.silent ? html`${badge("Sin avisos", "warn")} Último aviso válido ${fmtAgo(a.lastEmailAt)}` : html`${badge("Conectada", "ok")} Recibiendo avisos · último ${fmtAgo(a.lastEmailAt)}`} <span class="muted small">· ver pasos de configuración</span></summary>${gmailSteps}</details>`
-          : html`<h2 class="mt">Configurar el Gmail del dueño</h2>${gmailSteps}`}
+          : html`<h2 class="mt">Configurar el correo del dueño</h2>${gmailSteps}`}
       </div>
       ${recent.length || a.status === "active" ? html`<div class="card"><h2>Últimos pagos</h2>${paymentsTable(s, recent, app ? { [app.id]: app.name } : {}, { showAccount: false })}</div>` : ""}
       ${rejected.length ? html`<div class="card"><h2>Correos rechazados</h2>${inboxTable(rejected)}</div>` : ""}
@@ -1249,7 +1257,7 @@ async function checkEmail(s, id) {
   if (!a || !s.scope.can(a.appId, "manage")) return sendJson(s.res, 404, { error: "Cuenta no encontrada" });
   const raw = await readBody(s.req, 5 * 1024 * 1024);
   if (!raw?.length) return sendJson(s.res, 400, { error: "Archivo vacío o demasiado grande" });
-  const r = await analyzeEmail(raw, { ownerEmails: a.ownerEmails, banks: a.banks, resolver });
+  const r = await analyzeEmail(raw, { ownerEmails: a.ownerEmails, banks: a.banks, resolver, address: a.address });
   delete r.text;
   if (!r.ok && r.reason) r.motivo = REASON_LABEL[r.reason] ?? r.reason;
   return sendJson(s.res, 200, r);
@@ -1605,7 +1613,7 @@ async function chargePage(s, id) {
   });
 }
 
-const REASON_TONE = { dkim_failed: "bad", weak_signature: "bad", not_owner: "bad", ambiguous_headers: "bad", unrecognized: "warn", unreadable: "warn", dkim_error: "warn", gmail_forwarding_confirmation: "ok" };
+const REASON_TONE = { dkim_failed: "bad", weak_signature: "bad", not_owner: "bad", ambiguous_headers: "bad", unrecognized: "warn", unreadable: "warn", dkim_error: "warn", gmail_forwarding_confirmation: "ok", yahoo_forwarding_confirmation: "ok" };
 
 function inboxTable(rows) {
   if (rows.length === 0) return html`<p class="empty">Nada por aquí.</p>`;
