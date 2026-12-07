@@ -168,7 +168,7 @@ Content-Type: application/json</code></pre>
 });
 // account.setup.forwardTo → "tienda-de-ana-x7k2qp@pagos.tudominio.com"</code></pre>
   </div>
-  <p>Opcional <code>domain</code>: el dominio de la dirección, si tu app puede usar varios (ver <code>GET /v1/domains</code>). Sin él se usa el predeterminado.</p>
+  <p>Opcional <code>domain</code>: el dominio de la dirección, si tu app puede usar varios (ver <code>GET /v1/domains</code>). Sin él se usa el <b>dominio de la app</b> (el que marca <code>default: true</code>), que se elige en el panel, en la página de la app; si no tiene uno, el predeterminado.</p>
 <pre class="response"><code>201 Created
 {
   "id": "acc_k3m9x2p7q4wz",

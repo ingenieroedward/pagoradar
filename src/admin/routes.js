@@ -4,7 +4,7 @@ import { analyzeEmail } from "../analyze.js";
 import { BANK_IDS, gmailFilterFor } from "../parsers/index.js";
 import { clientIp, cookie, list, parseCookies, parseForm, rateLimiter, readBody, redirect, sendHtml, sendJson } from "../http.js";
 import { hashPassword, newTotpSecret, randomToken, safeEqual, totpUri, verifyPassword, verifyTotp } from "../security.js";
-import { chooseDomain, sendTestEvent } from "../api.js";
+import { appDefaultDomain, chooseDomain, sendTestEvent } from "../api.js";
 import { ACCESS_LEVELS } from "../store.js";
 import { isEmvQr, withAmount } from "../emvqr.js";
 import { PASSKEY_ALGS, newChallenge, verifyAssertion, verifyRegistration } from "../webauthn.js";
@@ -221,6 +221,7 @@ export async function handleAdmin(req, res, url, ctx) {
   let m;
   if ((m = path.match(/^\/apps\/([\w-]+)$/))) return method === "POST" ? updateApp(s, m[1]) : appPage(s, m[1]);
   if ((m = path.match(/^\/apps\/([\w-]+)\/(rotate|test|keys)$/)) && method === "POST") return appAction(s, m[1], m[2]);
+  if ((m = path.match(/^\/apps\/([\w-]+)\/domain$/)) && method === "POST") return setAppDomain(s, m[1]);
   if ((m = path.match(/^\/apps\/([\w-]+)\/keys\/([\w-]+)\/revoke$/)) && method === "POST") return revokeKey(s, m[1], m[2]);
   if ((m = path.match(/^\/deliveries\/(\d+)\/retry$/)) && method === "POST") return retryDelivery(s, Number(m[1]));
   if (path === "/accounts") return method === "POST" ? createAccount(s) : accountsPage(s);
@@ -838,6 +839,8 @@ function appPage(s, id, { error = null, newKey = null, secretShown = null } = {}
   const delivered = deliveries.filter((d) => d.status === "delivered").length;
   const failed = deliveries.filter((d) => d.status === "failed").length;
   const csrf = s.session.csrf;
+  const domains = store.domains.forApp(id);
+  const defaultDomain = appDefaultDomain(store, id, domains);
   return page(s, {
     title: app.name,
     active: "/apps",
@@ -861,6 +864,15 @@ function appPage(s, id, { error = null, newKey = null, secretShown = null } = {}
             ${s.scope.all ? toggle("active", app.active, "App activa", "Si la apagas, sus API keys dejan de funcionar y no recibe avisos.") : ""}`)}
           <div class="form-actions"><button class="btn btn-primary" type="submit">Guardar cambios</button></div>
         </form>
+        ${domains.length > 1 ? section("Dominio de las cuentas nuevas", "Las cuentas que crees en esta app, en el panel o por API sin domain, reciben en algo@este-dominio. Las que ya existen no cambian.", html`
+          <form method="post" action="/apps/${id}/domain" class="input-group">
+            ${csrfField(csrf)}
+            <select name="domain" aria-label="Dominio de las cuentas nuevas">
+              <option value="">El predeterminado (${domains[0].name})</option>
+              ${domains.slice(1).map((d) => html`<option value="${d.name}"${d.name === app.defaultDomain && d.name === defaultDomain ? raw(" selected") : ""}>${d.name}${d.appIds ? " · solo para algunas apps" : ""}</option>`)}
+            </select>
+            <button class="btn" type="submit">Guardar</button>
+          </form>`) : ""}
         ${section("Secreto de la firma", html`Tu app lo usa para verificar la cabecera <code>Pagoradar-Signature</code>.`, html`
           ${secretShown
             ? html`<div class="secret">${copyable(secretShown)}</div>`
@@ -911,6 +923,17 @@ function updateApp(s, id) {
   if (webhookUrl && !validUrl(webhookUrl)) return appPage(s, id, { error: "La URL del webhook no es válida." });
   store.apps.update(id, { name, webhookUrl, active });
   s.audit("Editó la app", id, `${name} · webhook ${webhookUrl ?? "(ninguno)"} · ${active ? "activa" : "inactiva"}`);
+  return redirect(s.res, `/apps/${id}?ok=saved`);
+}
+
+function setAppDomain(s, id) {
+  const { store } = s.ctx;
+  const app = store.apps.get(id);
+  if (!app || !s.scope.can(id, "manage")) return notFound(s, "App no encontrada.");
+  const name = String(s.form.domain ?? "").trim().toLowerCase() || null;
+  if (name && !store.domains.forApp(id).some((d) => d.name === name)) return appPage(s, id, { error: "Esa app no puede usar ese dominio." });
+  store.apps.setDefaultDomain(id, name);
+  s.audit("Cambió el dominio de las cuentas nuevas", id, name ?? "el predeterminado");
   return redirect(s.res, `/apps/${id}?ok=saved`);
 }
 
@@ -1029,7 +1052,7 @@ function newAccountPage(s, { error = null, values = {} } = {}) {
           <label>App <select name="appId" required>${apps.map((a) => html`<option value="${a.id}"${a.id === selectedApp ? raw(" selected") : ""}>${a.name}</option>`)}</select></label>
           <label>Nombre <span class="hint">Ej. "Nequi Negocios de Ana".</span><input type="text" name="name" required maxlength="60" value="${values.name ?? ""}" placeholder="Nequi Negocios de Ana"></label>
           ${domains.length > 1
-            ? html`<label>Dominio de la dirección <span class="hint">Dónde recibe esta cuenta: <code>algo@dominio</code>.</span><select name="domain">${domains.map(([v, l]) => html`<option value="${v}"${v === values.domain ? raw(" selected") : ""}>${l}</option>`)}</select></label>`
+            ? html`<label>Dominio de la dirección <span class="hint">Dónde recibe esta cuenta: <code>algo@dominio</code>. Cada app puede tener el suyo (en la página de la app).</span><select name="domain"><option value="">El de la app</option>${domains.map(([v, l]) => html`<option value="${v}"${v === values.domain ? raw(" selected") : ""}>${l}</option>`)}</select></label>`
             : ""}
           <label>Referencia externa <span class="hint">Opcional: a quién corresponde en tu app (ej. el id de la organización). Llega en cada aviso.</span><input type="text" name="tenantRef" maxlength="120" value="${values.tenantRef ?? ""}" placeholder="org_42"></label>`)}
         ${section("Avisos del banco", "Solo se aceptan avisos dirigidos a estos correos y firmados por estos bancos.", html`

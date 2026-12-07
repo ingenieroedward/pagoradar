@@ -177,8 +177,12 @@ está. La página del dominio trae la guía para copiar.
 
 En **Quién lo puede usar** eliges si el dominio es para todas las apps o solo para algunas (por ejemplo, el
 dominio de un cliente solo para su app). Al crear una cuenta, en el panel o por API (`domain`), se elige
-entre los dominios permitidos; sin elegir, se usa el **predeterminado**. Las cuentas que ya existen siguen
-funcionando aunque cambies los permisos del dominio.
+entre los dominios permitidos; sin elegir, se usa el **dominio de la app**.
+
+**Dominio por app:** en la página de cada app, **Dominio de las cuentas nuevas** elige dónde reciben sus cuentas
+cuando no se pide uno (en el panel, "El de la app"; por API, sin `domain`). Sin elegirlo se usa el
+**predeterminado**, y lo mismo si después ese dominio se borra o deja de estar permitido para la app. Las cuentas
+que ya existen no cambian de dirección y siguen funcionando aunque cambies los permisos del dominio.
 
 ## 3. Por cada cuenta receptora
 
@@ -386,7 +390,7 @@ pagoradar. Todas con `Authorization: Bearer <API key de la app>`:
 
 | | |
 |---|---|
-| `GET /v1/domains` | Los dominios donde la app puede crear cuentas (`{ domains: [{ name, default }] }`) |
+| `GET /v1/domains` | Los dominios donde la app puede crear cuentas (`{ domains: [{ name, default }] }`; `default` es el que se usa sin `domain`: el de la app, o el predeterminado) |
 | `POST /v1/accounts` | `{ "name": "Tienda de Ana", "ownerEmails": ["ana@gmail.com"], "banks": ["nequi_negocios"], "tenantRef": "org_42" }` (opcional `"domain"`) → `201` con la cuenta |
 | `GET /v1/accounts?tenantRef=org_42` | Las cuentas de la app (o de un cliente) |
 | `GET /v1/accounts/<id>` | Una cuenta: `status` (`pending` → `active`, o `disabled`), `confirmationCode` / `confirmationLink` de Gmail, `lastPaymentAt`… |
