@@ -10,6 +10,7 @@ import { masterKeyFrom } from "./security.js";
  *   PUBLIC_URL      https://pagoradar.example.com — links, secure cookies, origin check
  *   INBOUND_DOMAIN  default domain for new receiving addresses (pagos.example.com); editable in Ajustes
  *   SETUP_TOKEN     optional: the token for creating the first admin (otherwise one is printed in the logs)
+ *   REDIRECT_HOSTS  optional: old hostnames (comma-separated) whose panel and docs redirect to PUBLIC_URL
  *
  * Everything else (apps, receiving accounts, keys, webhooks) is managed from the panel. PAGORADAR_SOURCES,
  * the old JSON configuration, is imported once into the database on first start and then ignored.
@@ -20,6 +21,12 @@ export function loadConfig(env = process.env) {
   const masterKey = masterKeyFrom(env.MASTER_KEY);
   const publicUrl = String(env.PUBLIC_URL ?? "").trim().replace(/\/+$/, "") || null;
   if (publicUrl && !/^https?:\/\//.test(publicUrl)) throw new Error("PUBLIC_URL debe empezar por https://");
+  const redirectHosts = String(env.REDIRECT_HOSTS ?? "")
+    .split(",")
+    .map((h) => h.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/[/:].*$/, ""))
+    .filter(Boolean);
+  if (redirectHosts.length && !publicUrl) throw new Error("REDIRECT_HOSTS necesita PUBLIC_URL: es a donde se redirige.");
+  if (publicUrl && redirectHosts.includes(new URL(publicUrl).hostname)) throw new Error("REDIRECT_HOSTS no puede incluir el dominio de PUBLIC_URL.");
   const rawSources = env.PAGORADAR_SOURCES_FILE ? readFileSync(env.PAGORADAR_SOURCES_FILE, "utf8") : (env.PAGORADAR_SOURCES ?? "[]");
   let legacy;
   try {
@@ -33,6 +40,7 @@ export function loadConfig(env = process.env) {
     ingestSecret,
     masterKey,
     publicUrl,
+    redirectHosts,
     inboundDomain: String(env.INBOUND_DOMAIN ?? "").trim().toLowerCase() || null,
     setupToken: env.SETUP_TOKEN && env.SETUP_TOKEN.length >= 16 ? env.SETUP_TOKEN : null,
     retentionDays: Number(env.RETENTION_DAYS ?? 180),

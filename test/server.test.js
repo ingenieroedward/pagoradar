@@ -1,7 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
-import { validateSources } from "../src/config.js";
+import { createServer, request } from "node:http";
+import { loadConfig, validateSources } from "../src/config.js";
 import { openStore } from "../src/store.js";
 import { createApp } from "../src/app.js";
 import { deliverDue, makeEvent, queueEvent, RETRY_DELAYS_MS, verifySignature } from "../src/webhooks.js";
@@ -229,3 +229,39 @@ async function rawIngest(raw, to = ADDRESS) {
   const ts = String(Math.floor(Date.now() / 1000));
   return fetch(`${base}/ingest`, { method: "POST", headers: { "X-Pagoradar-Timestamp": ts, "X-Pagoradar-Signature": await signIngest(INGEST_SECRET, ts, new Uint8Array(raw)), "X-Pagoradar-To": to }, body: raw });
 }
+
+test("REDIRECT_HOSTS: the old host's panel and docs go to PUBLIC_URL; API, ingest, payment links and their files stay", async () => {
+  const env = { INGEST_SECRET: "i".repeat(40), MASTER_KEY: "ab".repeat(32), PUBLIC_URL: "https://app.pagoradar.win" };
+  assert.deepEqual(loadConfig({ ...env, REDIRECT_HOSTS: " https://Pagoradar.Edwsystem.com/ , viejo.example.com:443" }).redirectHosts, ["pagoradar.edwsystem.com", "viejo.example.com"]);
+  assert.deepEqual(loadConfig(env).redirectHosts, []);
+  assert.throws(() => loadConfig({ ...env, REDIRECT_HOSTS: "app.pagoradar.win" }), /no puede incluir/);
+  assert.throws(() => loadConfig({ ...env, PUBLIC_URL: "", REDIRECT_HOSTS: "viejo.example.com" }), /necesita PUBLIC_URL/);
+
+  const s2 = openStore(":memory:", { masterKey: masterKeyFrom("ab".repeat(32)) });
+  const srv = createServer(createApp({ store: s2, config: { ingestSecret: "i".repeat(40), publicUrl: "https://app.pagoradar.win", redirectHosts: ["pagoradar.edwsystem.com"] }, log: () => {} }));
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const get = (path, host, method = "GET") =>
+    new Promise((resolve, reject) => {
+      const req = request({ host: "127.0.0.1", port: srv.address().port, path, method, headers: { Host: host } }, (res) => {
+        res.resume();
+        res.on("end", () => resolve({ status: res.statusCode, location: res.headers.location }));
+      });
+      req.on("error", reject);
+      req.end();
+    });
+  try {
+    for (const path of ["/", "/login", "/accounts/acc_1?x=1", "/docs"]) {
+      assert.deepEqual(await get(path, "pagoradar.edwsystem.com"), { status: 302, location: `https://app.pagoradar.win${path}` }, path);
+    }
+    assert.equal((await get("/", "pagoradar.edwsystem.com:443")).status, 302, "with a port too");
+    for (const path of ["/health", "/v1/payments", "/c/chg_nope", "/static/checkout.css", "/favicon.svg"]) {
+      assert.notEqual((await get(path, "pagoradar.edwsystem.com")).status, 302, path);
+    }
+    assert.notEqual((await get("/login", "app.pagoradar.win")).status, 302, "the new host serves the panel");
+    assert.notEqual((await get("/login", "10.0.0.5:3000")).status, 302, "neither by IP");
+    assert.notEqual((await get("/login", "pagoradar.edwsystem.com", "POST")).status, 302, "only GET and HEAD");
+  } finally {
+    srv.close();
+    s2.close();
+  }
+});

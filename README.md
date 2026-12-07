@@ -72,6 +72,7 @@ Montos en cualquier formato (`$ 100`, `100.000`, `$4,000.00`); fechas en hora de
    | `PUBLIC_URL` | `https://pagoradar.tudominio.com` (cookies seguras y enlaces) |
    | `INBOUND_DOMAIN` | Dominio de las direcciones de recepción, ej. `pagos.tudominio.com` (el primero; agrega más en **Ajustes → Dominios**) |
    | `SETUP_TOKEN` | Opcional: token para crear el primer administrador |
+   | `REDIRECT_HOSTS` | Opcional: dominios viejos de pagoradar, separados por coma (ver "Si cambias de dominio") |
 
 3. *Domains*: `pagoradar.tudominio.com` → servicio `pagoradar`, puerto **3000**, HTTPS.
 4. Deploy. En los logs aparece `No hay administrador. Créalo en: https://…/setup?token=…`: ábrelo,
@@ -451,8 +452,11 @@ arranca la imagen de Docker.
 
 - **La dirección que recibe** (`pagos-…@pagos.edwsystem.com`) puede quedarse igual aunque tus apps
   cambien de dominio: nadie la ve y así no hay que tocar los filtros de Gmail.
-- Si cambias **el dominio de pagoradar**: Dokploy → *Domains* y `PUBLIC_URL`, y en el Worker la
-  variable `PAGORADAR_URL`. Las **passkeys** quedan atadas al dominio anterior y dejan de servir: entra con tu
+- Si cambias **el dominio de pagoradar**: en Dokploy → *Domains* **agrega** el nuevo sin quitar el viejo, pon
+  `PUBLIC_URL` con el nuevo y `REDIRECT_HOSTS` con el viejo (ej. `pagoradar.edwsystem.com`). En el dominio viejo, el
+  panel y `/docs` redirigen al nuevo, mientras que la API (`/v1`), `/ingest` (el Worker) y los enlaces de pago ya
+  enviados (`/c/…`) siguen respondiendo ahí: tus apps y el Worker no se rompen y los cambias (`baseUrl`,
+  `PAGORADAR_URL`) cuando quieras. Las **passkeys** quedan atadas al dominio anterior y dejan de servir: entra con tu
   contraseña y código, y agrégalas de nuevo. `PUBLIC_URL` debe ser la dirección con la que abres el panel.
 - Si cambias **el dominio de una app**: en el panel, **Apps → la app → URL del webhook**. Sin redesplegar.
 - Si cambias **el dominio de recepción**: agrégalo en **Ajustes → Dominios**, configura su Email Routing
