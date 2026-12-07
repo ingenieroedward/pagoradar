@@ -375,7 +375,7 @@ const event = constructEvent(rawBody, req.headers["pagoradar-signature"], proces
 if (event.type === "charge.paid") await markOrderPaid(event.data.reference);
 ```
 
-También `pr.accounts.create/list/get/update/remove`, `pr.domains.list`, `pr.charges.list/get/cancel/pay`,
+También `pr.accounts.create/list/get/update/remove`, `pr.accounts.qr.get/set/remove`, `pr.domains.list`, `pr.charges.list/get/cancel/pay`,
 `pr.payments.list` y `pr.webhooks.test`. Los errores son `PagoradarError` con `status`.
 
 ### Cuentas receptoras por API (para tus clientes)
@@ -392,12 +392,24 @@ pagoradar. Todas con `Authorization: Bearer <API key de la app>`:
 | `GET /v1/accounts/<id>` | Una cuenta: `status` (`pending` → `active`, o `disabled`), `confirmationCode` / `confirmationLink` de Gmail, `lastPaymentAt`… |
 | `PATCH /v1/accounts/<id>` | Cambiar `name`, `ownerEmails`, `banks`, `tenantRef`, `payKey`, `payHolder`, `silentAfterHours` o `active` |
 | `DELETE /v1/accounts/<id>` | La elimina; si ya tiene pagos, solo la desactiva |
+| `GET /v1/accounts/<id>/qr` | El QR de Bre-B de la cuenta: `{ image, payload, amountFormat, readable }` |
+| `PUT /v1/accounts/<id>/qr` | `{ "image": "<base64 o data URI, PNG/JPG, hasta 300 KB>", "payload": "<texto del QR>", "amountFormat": "keep" }`: subir o cambiar el QR. Todo opcional (al menos uno); una imagen nueva sin `payload` borra el texto anterior |
+| `DELETE /v1/accounts/<id>/qr` | Quitar el QR |
 
 La cuenta trae `address` y `setup` (`forwardTo` y `gmailFilterFrom`, el texto para el filtro de
 Gmail): con eso tu app arma la guía para su cliente. Los eventos `account.confirmation_code` y
 `account.activated` te avisan cuándo mostrar el código y cuándo quedó lista. `banks` es opcional
 (todos por defecto); `tenantRef` llega en cada pago (`data.account.tenantRef`) para saber de qué
 cliente es. Una app solo ve sus propias cuentas.
+
+### Validar por titular y monto (sin cobros)
+
+Si tu sistema no crea cobros y ya sabe qué espera ("Ana María Pérez paga $25.000"), valida tú cada
+`payment.received`: misma cuenta (`data.account`), mismo `amount`, mismo titular y `paidAt` dentro de la ventana.
+Para el titular usa `payerNameNormalized` (mayúsculas, sin tildes, ñ → N, sin signos) y la regla de pagoradar:
+al menos dos palabras en común (una si un nombre tiene una sola) y todas las del nombre más corto. Guarda el `id`
+del pago para que nunca valide dos cosas, y si un pago encaja con dos esperas, revísalo a mano. El titular es el de
+la cuenta que pagó (puede ser un familiar). Guía completa con código en `/docs#guia-titular-monto`.
 
 ### API de respaldo
 

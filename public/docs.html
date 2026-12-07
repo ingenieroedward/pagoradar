@@ -44,6 +44,7 @@
       <a href="#guia-saas">SaaS con varios clientes</a>
       <a href="#guia-sucursales">Varias sucursales</a>
       <a href="#guia-conciliar">Pagos sin cobro</a>
+      <a href="#guia-titular-monto">Validar por titular y monto</a>
       <a href="#seguridad">Seguridad</a>
       <a href="#bancos">Bancos soportados</a>
     </nav>
@@ -110,7 +111,7 @@ const charge = await pr.charges.create({ account: "acc_k3m9x2p7q4wz", amount: 25
   <p>Todas las rutas <code>/v1/*</code> usan la API key de la app en la cabecera <code>Authorization</code>. Úsala solo desde tu servidor.</p>
 <pre><code>Authorization: Bearer prk_8rtksefe_…
 Content-Type: application/json</code></pre>
-  <p>URL base: <code>{{BASE}}</code>. Los cuerpos son JSON (máximo 16&nbsp;KB) y los valores de dinero van en <b>pesos enteros</b> (<code>amount</code>) y también en centavos (<code>amountCents</code>). Las fechas son ISO 8601 en UTC.</p>
+  <p>URL base: <code>{{BASE}}</code>. Los cuerpos son JSON (máximo 16&nbsp;KB, salvo el <a href="#qr-cuenta">QR de la cuenta</a>) y los valores de dinero van en <b>pesos enteros</b> (<code>amount</code>) y también en centavos (<code>amountCents</code>). Las fechas son ISO 8601 en UTC.</p>
   <p>Un error responde con su código HTTP y un mensaje en español:</p>
 <pre><code>HTTP/1.1 400 Bad Request
 { "error": "amount: valor en pesos, entero, de 1 a 100.000.000" }</code></pre>
@@ -191,6 +192,25 @@ Content-Type: application/json</code></pre>
   <div class="endpoint"><span class="method patch">PATCH</span><code>/v1/accounts/{id}</code><span>Cambiar <code>name</code>, <code>ownerEmails</code>, <code>banks</code>, <code>tenantRef</code>, <code>payKey</code>, <code>payHolder</code>, <code>silentAfterHours</code> o <code>active</code></span></div>
   <div class="endpoint"><span class="method delete">DELETE</span><code>/v1/accounts/{id}</code><span>Eliminar (si ya tiene pagos, solo se desactiva)</span></div>
 <pre class="response"><code>{ "id": "acc_k3m9x2p7q4wz", "deleted": false, "disabled": true }</code></pre>
+
+  <h3 id="qr-cuenta">El QR de la cuenta</h3>
+  <p>El QR de Bre-B que da el banco de la cuenta. Aparece en la <a href="#pagina-de-pago">página de pago</a> y, si se puede leer su texto, en <code>qr</code> de cada cobro pendiente, con el valor incluido. Es lo mismo que subirlo en el panel (Configuración de la cuenta → QR de Bre-B).</p>
+  <div class="endpoint"><span class="method get">GET</span><code>/v1/accounts/{id}/qr</code><span>El QR guardado</span></div>
+  <div class="endpoint"><span class="method patch">PUT</span><code>/v1/accounts/{id}/qr</code><span>Subirlo o cambiarlo</span></div>
+  <div class="endpoint"><span class="method delete">DELETE</span><code>/v1/accounts/{id}/qr</code><span>Quitarlo</span></div>
+  <table class="fields">
+    <thead><tr><th>Campo</th><th>Descripción</th></tr></thead>
+    <tbody>
+      <tr><td><code>image</code> <span class="type">texto</span></td><td>La imagen en base64, o como data URI (<code>data:image/png;base64,…</code>). Solo PNG o JPG, hasta 300 KB.</td></tr>
+      <tr><td><code>payload</code> <span class="type">texto · null</span></td><td>El texto dentro del QR (formato de pagos EMVCo, empieza por <code>000201</code>). pagoradar no lee la imagen por API: escanéalo en tu app y mándalo. Sin él, la página muestra la imagen y el cliente escribe el valor.</td></tr>
+      <tr><td><code>amountFormat</code> <span class="type">texto · null</span></td><td>Cómo poner el valor del cobro en el QR: <code>keep</code> (recomendado: sin decimales), <code>plain</code> o <code>decimal</code> (marcados de un solo uso, que algunos bancos rechazan), o <code>null</code> para no incluirlo. Con el primer <code>payload</code> queda en <code>keep</code>.</td></tr>
+    </tbody>
+  </table>
+  <p>Todos son opcionales, pero manda al menos uno. Una <code>image</code> nueva sin <code>payload</code> borra el texto anterior, para que los clientes nunca vean el QR que reemplazaste.</p>
+<pre><code>curl -X PUT {{BASE}}/v1/accounts/acc_k3m9x2p7q4wz/qr \
+  -H "Authorization: Bearer $PAGORADAR_API_KEY" -H "Content-Type: application/json" \
+  -d "{\"image\": \"$(base64 -w0 qr.png)\", \"payload\": \"000201…\"}"</code></pre>
+<pre class="response"><code>{ "image": "data:image/png;base64,iVBORw0KGgo…", "payload": "000201…", "amountFormat": "keep", "readable": true }</code></pre>
   <p>Al eliminar una cuenta se cancelan sus cobros abiertos; una cuenta desactivada no recibe avisos ni acepta cobros nuevos. Para guiar a tu cliente usa los eventos <code>account.confirmation_code</code> (muestra el código) y <code>account.activated</code> (ya quedó lista).</p>
 </section>
 
@@ -436,6 +456,7 @@ function verificarPagoradar(string $secreto, string $cabecera, string $cuerpo, i
 const pr = new Pagoradar({ apiKey: process.env.PAGORADAR_API_KEY, baseUrl: "{{BASE}}", timeoutMs: 10000 });
 
 await pr.accounts.create(fields);          // .list({ tenantRef }) .get(id) .update(id, fields) .remove(id)
+await pr.accounts.qr.set(id, { image, payload }); // .get(id) .remove(id)
 await pr.domains.list();                   // los dominios donde la app puede crear cuentas
 await pr.charges.create(fields);           // .list(filtros) .get(id) .cancel(id) .pay(id, paymentId)
 await pr.payments.list({ since, limit });  // { payments, next }
@@ -493,6 +514,65 @@ try {
 <section id="guia-conciliar">
   <h2>Guía: pagos sin cobro</h2>
   <p>Un <code>payment.received</code> con <code>charge: null</code> es un pago que no saldó ningún cobro: pagaron otro valor, había varios cobros posibles o es un pago directo. Puedes cruzarlo con tu propia lógica (valor, titular, hora) y, si corresponde a un cobro, asociarlo con <code>POST /v1/charges/{id}/pay</code>; también se puede desde el panel (Pagos → Asociar a un cobro).</p>
+</section>
+
+<section id="guia-titular-monto">
+  <h2>Guía: validar por titular y monto</h2>
+  <p>Para sistemas que <b>no crean cobros</b> y ya saben qué esperan: "Ana María Pérez debe pagar <code>25.000</code>". pagoradar te manda cada pago real con su titular y su monto, y tu sistema decide a qué corresponde.</p>
+
+  <h3>Qué recibes</h3>
+  <p>Un evento <code>payment.received</code> por cada aviso válido del banco (o, de respaldo, <a href="#pagos"><code>GET /v1/payments</code></a>). Los campos que importan para validar:</p>
+  <table class="fields">
+    <tbody>
+      <tr><td><code>amount</code> <span class="type">entero</span></td><td>Lo que llegó, en pesos (<code>amountCents</code> en centavos). Compáralo exacto.</td></tr>
+      <tr><td><code>payerName</code> <span class="type">texto</span></td><td>El titular de la cuenta que pagó, como lo escribe el banco, con mayúscula inicial: <code>"Ana Maria Perez Lopez"</code>.</td></tr>
+      <tr><td><code>payerNameNormalized</code> <span class="type">texto</span></td><td>El mismo nombre listo para comparar: mayúsculas, sin tildes, la ñ como N, sin signos y con un solo espacio entre palabras: <code>"ANA MARIA PEREZ LOPEZ"</code>. Normaliza tus nombres igual.</td></tr>
+      <tr><td><code>paidAt</code> <span class="type">fecha ISO (UTC)</span></td><td>Cuándo se hizo el pago, según el aviso (el banco lo da en hora de Colombia, al minuto).</td></tr>
+      <tr><td><code>account</code></td><td><code>{ id, name, tenantRef }</code>: a qué cuenta receptora llegó. Valida siempre dentro de la cuenta correcta.</td></tr>
+      <tr><td><code>id</code></td><td>Id del pago (<code>pay_…</code>). Guárdalo: un mismo pago nunca debe validar dos cosas.</td></tr>
+      <tr><td><code>payerBank</code>, <code>bank</code>, <code>method</code>, <code>reference</code>, <code>transactionId</code></td><td>Datos extra para mostrar o auditar. <code>payerBank</code> y <code>reference</code> pueden venir en <code>null</code> según el banco.</td></tr>
+    </tbody>
+  </table>
+  <p>Ignora <code>payment.test</code> (evento de prueba) y usa <code>Pagoradar-Event-Id</code> para no procesar dos veces el mismo evento (<a href="#reintentos">ver reintentos</a>).</p>
+
+  <h3>Regla recomendada</h3>
+  <ol class="steps">
+    <li><b>Misma cuenta:</b> el pago llegó a la cuenta receptora donde esperabas el dinero (<code>account.id</code> o <code>account.tenantRef</code>).</li>
+    <li><b>Mismo monto:</b> <code>amount</code> igual al esperado, exacto.</li>
+    <li><b>Mismo titular:</b> con nombres normalizados, al menos dos palabras en común (una si alguno tiene una sola palabra) y todas las palabras del nombre más corto. Así <code>"ANA PEREZ"</code> valida con <code>"ANA MARIA PEREZ LOPEZ"</code>, pero <code>"ANA GOMEZ"</code> no. Es la misma regla que usa pagoradar con <code>payerName</code> en los cobros.</li>
+    <li><b>A tiempo:</b> <code>paidAt</code> dentro de la ventana en que esperabas el pago (deja unos minutos de margen, porque el banco da la hora al minuto).</li>
+    <li><b>Sin usar:</b> el <code>id</code> del pago no validó otra cosa antes. Márcalo como usado en la misma transacción en que apruebas.</li>
+    <li><b>Si hay duda, no adivines:</b> si un pago encaja con dos esperas, o una espera con dos pagos, déjalo para revisión manual.</li>
+  </ol>
+<pre><code>// Node: misma normalización y regla que pagoradar.
+const normalize = (s) =&gt; String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+  .replace(/[^A-Za-z0-9 ]+/g, " ").toUpperCase().replace(/\s+/g, " ").trim();
+
+function namesMatch(a, b) {
+  const words = (s) =&gt; new Set(normalize(s).split(" ").filter((w) =&gt; w.length &gt; 1));
+  const x = words(a), y = words(b);
+  if (!x.size || !y.size) return false;
+  const shared = [...x].filter((w) =&gt; y.has(w)).length;
+  return shared &gt;= Math.min(2, x.size, y.size) &amp;&amp; shared === Math.min(x.size, y.size);
+}
+
+// expected: { accountId, amount, payerName, from, to } — tu registro de lo que esperas.
+function matches(payment, expected) {
+  return payment.account?.id === expected.accountId
+    &amp;&amp; payment.amount === expected.amount
+    &amp;&amp; namesMatch(payment.payerNameNormalized, expected.payerName)
+    &amp;&amp; payment.paidAt &gt;= expected.from &amp;&amp; payment.paidAt &lt;= expected.to;
+}</code></pre>
+
+  <h3>Ten en cuenta</h3>
+  <ul class="checks">
+    <li><b>El titular es el de la cuenta que pagó</b>, no necesariamente tu cliente: si paga desde la cuenta de un familiar o de una empresa, el nombre será otro. Esos casos van a revisión manual.</li>
+    <li><b>Cada banco escribe el nombre a su manera</b> (completo, sin segundo apellido, en mayúsculas…). Por eso la regla pide palabras en común y no el nombre idéntico.</li>
+    <li><b>Dos personas con el mismo nombre y el mismo monto</b> en la misma ventana no se pueden distinguir solo con estos datos. Si te pasa seguido, usa <a href="#cobros">cobros</a> con valor único: el monto distinto por persona resuelve la duda.</li>
+    <li><b>Lo que se valida es real</b>: cada pago viene de un aviso con firma DKIM del banco, dirigido al correo dueño de la cuenta (<a href="#seguridad">ver seguridad</a>). Un comprobante o pantallazo que te manden no lo es; valida contra pagoradar, no contra la imagen.</li>
+    <li><b>El aviso puede tardar</b> unos segundos o minutos. Si tu sistema espera, muestra "pago en verificación" y valida cuando llegue el evento.</li>
+  </ul>
+  <div class="note"><b>¿Prefieres que lo haga pagoradar?</b> Crea un cobro con <code>uniqueAmount: "off"</code> y <code>payerName</code>: se salda con el pago de ese valor, y si hay varios cobros iguales abiertos decide el titular con esta misma regla (<a href="#valor-exacto">ver valor exacto</a>). Recibes <code>charge.paid</code> en lugar de validar tú.</div>
 </section>
 
 <section id="seguridad">
