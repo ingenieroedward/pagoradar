@@ -399,6 +399,15 @@ Gmail): con eso tu app arma la guía para su cliente. Los eventos `account.confi
 (todos por defecto); `tenantRef` llega en cada pago (`data.account.tenantRef`) para saber de qué
 cliente es. Una app solo ve sus propias cuentas.
 
+### Validar por titular y monto (sin cobros)
+
+Si tu sistema no crea cobros y ya sabe qué espera ("Ana María Pérez paga $25.000"), valida tú cada
+`payment.received`: misma cuenta (`data.account`), mismo `amount`, mismo titular y `paidAt` dentro de la ventana.
+Para el titular usa `payerNameNormalized` (mayúsculas, sin tildes, ñ → N, sin signos) y la regla de pagoradar:
+al menos dos palabras en común (una si un nombre tiene una sola) y todas las del nombre más corto. Guarda el `id`
+del pago para que nunca valide dos cosas, y si un pago encaja con dos esperas, revísalo a mano. El titular es el de
+la cuenta que pagó (puede ser un familiar). Guía completa con código en `/docs#guia-titular-monto`.
+
 ### API de respaldo
 
 Por si un webhook se perdió: `GET /v1/payments?since=<ISO>&limit=100` (opcional `&account=<id>` o
