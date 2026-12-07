@@ -225,6 +225,30 @@ test("receiving accounts: generated address, setup guide, Gmail code and first n
   assert.equal(store.accounts.get(accountId).status, "active");
 });
 
+test("app page: choose the domain of its new accounts; the new-account form uses it", async () => {
+  const b = await loggedIn();
+  store.domains.create("cobros.tienda.co", { appIds: [appId] });
+  let r = await b.req(`/apps/${appId}`);
+  assert.match(r.text, /Dominio de las cuentas nuevas/);
+  r = await b.req(`/apps/${appId}/domain`, { method: "POST", form: { _csrf: b.csrf(), domain: "otro.ejemplo.co" } });
+  assert.equal(r.status, 400, "only a domain the app may use");
+  r = await b.req(`/apps/${appId}/domain`, { method: "POST", form: { _csrf: b.csrf(), domain: "cobros.tienda.co" } });
+  assert.equal(r.location, `/apps/${appId}?ok=saved`);
+  assert.equal(store.apps.get(appId).defaultDomain, "cobros.tienda.co");
+  r = await b.req(`/apps/${appId}`);
+  assert.match(r.text, /<option value="cobros.tienda.co" selected>/);
+
+  await b.req("/accounts/new");
+  r = await b.req("/accounts", { method: "POST", form: { _csrf: b.csrf(), appId, name: "Con dominio de la app", ownerEmails: OWNER, banks: "nequi", domain: "" } });
+  const created = store.accounts.get(r.location.match(/\/accounts\/([\w-]+)/)[1]);
+  assert.match(created.address, /@cobros\.tienda\.co$/);
+
+  await b.req(`/apps/${appId}`);
+  await b.req(`/apps/${appId}/domain`, { method: "POST", form: { _csrf: b.csrf(), domain: "" } });
+  assert.equal(store.apps.get(appId).defaultDomain, null);
+  store.domains.remove("cobros.tienda.co");
+});
+
 test(".eml checker: CSRF header required, reports what would be read", async () => {
   const b = await loggedIn();
   const r0 = await b.req(`/accounts/${accountId}`);

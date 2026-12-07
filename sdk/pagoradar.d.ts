@@ -153,7 +153,7 @@ export class Pagoradar {
       remove(id: string): Promise<AccountQr>;
     };
   };
-  /** The receiving domains this app may create accounts in. */
+  /** The receiving domains this app may create accounts in; `default` is the one used when `domain` is left out (the app's own, or the default domain). */
   domains: { list(): Promise<{ name: string; default: boolean }[]> };
   charges: {
     create(fields: CreateCharge): Promise<Charge>;

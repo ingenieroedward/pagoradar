@@ -229,6 +229,11 @@ CREATE TABLE account_qr (
 );
 `;
 
+// v9: the receiving domain an app's new accounts get when none is asked for (null: the default domain).
+const V9 = `
+ALTER TABLE apps ADD COLUMN default_domain TEXT;
+`;
+
 const INVITE_DAYS = 7;
 
 export const ROLES = ["admin", "client"];
@@ -254,7 +259,7 @@ export function openStore(path, { masterKey } = {}) {
   db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
   db.exec(V1);
   const version = db.prepare("PRAGMA user_version").get().user_version;
-  for (const [v, sql] of [[2, V2], [3, V3], [4, V4], [5, V5], [6, V6], [7, V7], [8, V8]]) {
+  for (const [v, sql] of [[2, V2], [3, V3], [4, V4], [5, V5], [6, V6], [7, V7], [8, V8], [9, V9]]) {
     if (version >= v) continue;
     db.exec("BEGIN");
     try {
@@ -338,7 +343,7 @@ export function openStore(path, { masterKey } = {}) {
   };
 
   // ---------- apps (the projects that receive payments: Ibirifas, another SaaS…)
-  const toApp = (r) => r && { id: r.id, name: r.name, webhookUrl: r.webhook_url, active: r.active === 1, createdAt: r.created_at };
+  const toApp = (r) => r && { id: r.id, name: r.name, webhookUrl: r.webhook_url, active: r.active === 1, defaultDomain: r.default_domain ?? null, createdAt: r.created_at };
   const apps = {
     list: () => all("SELECT * FROM apps ORDER BY created_at").map(toApp),
     get: (id) => toApp(one("SELECT * FROM apps WHERE id = ?", id)),
@@ -366,6 +371,7 @@ export function openStore(path, { masterKey } = {}) {
       );
       return apps.get(id);
     },
+    setDefaultDomain: (id, name) => run("UPDATE apps SET default_domain = ? WHERE id = ?", name, id).changes === 1,
     secret: (id) => {
       const r = one("SELECT webhook_secret_enc FROM apps WHERE id = ?", id);
       return r ? decrypt(masterKey, r.webhook_secret_enc) : null;

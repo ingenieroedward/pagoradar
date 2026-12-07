@@ -76,6 +76,28 @@ test("API: each app sees the domains it may use, and creates accounts only in th
   assert.equal(store.domains.accountCount("pagos.cliente-b.co"), 1);
 });
 
+test("each app can have its own domain for new accounts; it falls back to the default when it can't use it anymore", async () => {
+  store.apps.setDefaultDomain(appB.id, "cobros.cliente-b.co");
+  let list = (await api(keyB, "/v1/domains")).body.domains;
+  assert.deepEqual(list.filter((d) => d.default).map((d) => d.name), ["cobros.cliente-b.co"], "/v1/domains marks the app's own");
+  let r = await api(keyB, "/v1/accounts", { method: "POST", body: { name: "Por defecto de B", ownerEmails: [OWNER] } });
+  assert.match(r.body.address, /@cobros\.cliente-b\.co$/, "no domain → the app's");
+  r = await api(keyB, "/v1/accounts", { method: "POST", body: { name: "Pedido explícito", ownerEmails: [OWNER], domain: "pagos.example.com" } });
+  assert.match(r.body.address, /@pagos\.example\.com$/, "asking for one still wins");
+  r = await api(keyA, "/v1/accounts", { method: "POST", body: { name: "App A", ownerEmails: [OWNER] } });
+  assert.match(r.body.address, /@pagos\.example\.com$/, "other apps keep the default");
+
+  // The domain gets limited to other apps: B's new accounts go back to the default instead of failing.
+  store.domains.setApps("cobros.cliente-b.co", [appA.id]);
+  r = await api(keyB, "/v1/accounts", { method: "POST", body: { name: "Sin su dominio", ownerEmails: [OWNER] } });
+  assert.equal(r.status, 201);
+  assert.match(r.body.address, /@pagos\.example\.com$/);
+  list = (await api(keyB, "/v1/domains")).body.domains;
+  assert.deepEqual(list.filter((d) => d.default).map((d) => d.name), ["pagos.example.com"]);
+  store.domains.setApps("cobros.cliente-b.co", [appB.id]);
+  store.apps.setDefaultDomain(appB.id, null);
+});
+
 test("one Worker per Cloudflare account: its secret delivers to all of that account's domains, and only those", async () => {
   const inDomain = (d) => store.accounts.list(appB.id).find((x) => x.address.endsWith(`@${d}`));
   const inPagos = inDomain("pagos.cliente-b.co");

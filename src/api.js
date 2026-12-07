@@ -45,7 +45,16 @@ export function chooseDomain(store, appId, requested) {
     return allowed.some((d) => d.name === name) ? { domain: name } : { error: `domain: esta app no puede usar ${name}. Opciones: ${allowed.map((d) => d.name).join(", ") || "ninguna"}` };
   }
   if (allowed.length === 0) return { error: "No hay dominio de recepción para esta app" };
-  return { domain: allowed[0].name };
+  return { domain: appDefaultDomain(store, appId, allowed) };
+}
+
+/**
+ * Where an app's new accounts receive when none is asked for: the app's own choice while it may still use it (the
+ * domain may have been removed, or limited to other apps, since), otherwise the default domain. Null when it has none.
+ */
+export function appDefaultDomain(store, appId, allowed = store.domains.forApp(appId)) {
+  const chosen = store.apps.get(appId)?.defaultDomain;
+  return (allowed.find((d) => d.name === chosen) ?? allowed[0])?.name ?? null;
 }
 
 async function readJson(req, max = 16 * 1024) {
@@ -209,7 +218,9 @@ export async function handleApi(req, res, url, ctx) {
   }
 
   if (path === "/v1/domains" && req.method === "GET") {
-    return done(200, { domains: store.domains.forApp(app.id).map((d) => ({ name: d.name, default: d.isDefault })) });
+    const allowed = store.domains.forApp(app.id);
+    const def = appDefaultDomain(store, app.id, allowed);
+    return done(200, { domains: allowed.map((d) => ({ name: d.name, default: d.name === def })) });
   }
 
   if (path === "/v1/accounts" && req.method === "POST") {
