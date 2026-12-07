@@ -11,7 +11,7 @@ export const OWNER = "dueno.prueba@gmail.com";
 export const SELECTOR = "test";
 
 /** DNS for the tests: our key at test._domainkey.<any domain in `domains`>. */
-export function resolverFor(domains = ["notificaciones.nequi.com.co", "an.notificacionesbancolombia.com", "evil.example", "google.com", "yahoo.com", "yahoo-inc.com"]) {
+export function resolverFor(domains = ["notificaciones.nequi.com.co", "an.notificacionesbancolombia.com", "lulobank.com", "amazonses.com", "evil.example", "google.com", "yahoo.com", "yahoo-inc.com"]) {
   return async (name, type) => {
     const n = name.toLowerCase();
     if (type === "TXT" && domains.some((d) => n === `${SELECTOR}._domainkey.${d}`)) return [[`v=DKIM1; k=rsa; p=${PUBLIC_B64}`]];
@@ -65,6 +65,12 @@ export const nequiPersonalHtml = ({ amount = "100.000", payer = "Carlos Andres P
 export const bancolombiaText = ({ amount = "$4,000.00", payer = "LUISA FERNANDA PRUEBA" } = {}) =>
   `¡Listo! Todo salió bien con tus movimientos\r\nBancolombia: dueno, recibiste una transferencia de ${payer} por ${amount} en tu cuenta *0000 conectada a la llave tienda@ejemplo.com el 30/09/26 a las 18:16. Con llaves es de una y gratis.\r\n`;
 
+// Lulo bank (personal): one field per line, "•" between label and value, date and hour on separate lines.
+export const luloText = ({ verb = "Recibiste", amount = "$12.500", payer = "SOFIA PRUEBA GOMEZ", tx = "900000001" } = {}) =>
+  `Conoce el detalle de la transacción\r\n\r\n${verb} ${amount} de ${payer}\r\n\r\nOrigen cuenta • 0000\r\nDestino ahorro • 1111\r\n` +
+  `ID. transacción • ${tx}\r\n\r\nFecha 26 de octubre de 2026\r\nHora 4:56 p.m.\r\n\r\n© 2026. Lulo bank, Bogotá, Colombia.\r\n` +
+  `En Lulo bank, nunca te pediremos datos como claves. Consulta www.lulobank.com\r\n`;
+
 export const nequiNegociosEmail = (o = {}, h = {}) =>
   sign(buildEmail({ from: "notificaciones@nequi.com.co", subject: "Detalle de tu venta por Bre-B", html: nequiNegociosHtml(o), ...h }), "notificaciones.nequi.com.co");
 export const nequiPersonalEmail = (o = {}, h = {}) =>
@@ -75,6 +81,9 @@ export const bancolombiaEmail = (o = {}, h = {}) =>
     "an.notificacionesbancolombia.com",
     { headerList: "From:Reply-To:Subject:To:MIME-Version:Content-Type" },
   );
+
+export const luloEmail = (o = {}, h = {}, domain = "lulobank.com") =>
+  sign(buildEmail({ from: "Notificaciones Lulo bank <notificaciones@lulobank.com>", subject: "¡Recibiste plata por Bre-B! 🤑", text: luloText(o), ...h }), domain);
 
 /** Gmail's forwarding confirmation, signed by google.com (as the real one is). */
 export const gmailConfirmationEmail = ({ subject = "(#123456789) Confirmación de reenvío de Gmail", text = "Código de confirmación: 123456789\r\nPara permitir...", html, to = "pagos-test@pagos.example.com" } = {}) =>

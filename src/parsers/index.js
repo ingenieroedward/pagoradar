@@ -1,9 +1,13 @@
 import { nequiNegocios } from "./nequiNegocios.js";
 import { nequi } from "./nequi.js";
 import { bancolombia } from "./bancolombia.js";
+import { lulo } from "./lulo.js";
 
-/** Every bank email format pagoradar understands. Order matters: the first one that matches wins. */
-export const PARSERS = [nequiNegocios, nequi, bancolombia];
+/**
+ * Every bank email format pagoradar understands. Order matters: the first one that matches wins.
+ * Lulo goes before Nequi: both send "¡Recibiste plata por Bre-B!", and only Lulo's body names its bank.
+ */
+export const PARSERS = [nequiNegocios, lulo, nequi, bancolombia];
 
 export const BANK_IDS = PARSERS.map((p) => p.id);
 
@@ -12,6 +16,7 @@ export const BANK_SENDERS = {
   nequi_negocios: "notificaciones@nequi.com.co",
   nequi: "notificaciones@nequi.com.co",
   bancolombia: "alertasynotificaciones@an.notificacionesbancolombia.com",
+  lulo: "notificaciones@lulobank.com",
 };
 
 /** The Gmail filter "De:" text for a set of banks. */

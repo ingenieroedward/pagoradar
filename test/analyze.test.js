@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { analyzeEmail } from "../src/analyze.js";
-import { OWNER, bancolombiaEmail, buildEmail, gmailConfirmationEmail, nequiNegociosEmail, yahooVerificationEmail, nequiNegociosHtml, nequiPersonalEmail, resolverFor, sign } from "./fixtures.js";
+import { OWNER, bancolombiaEmail, buildEmail, gmailConfirmationEmail, luloEmail, nequiNegociosEmail, yahooVerificationEmail, nequiNegociosHtml, nequiPersonalEmail, resolverFor, sign } from "./fixtures.js";
 
 const opts = { ownerEmails: [OWNER], resolver: resolverFor() };
 
@@ -25,6 +25,29 @@ test("Nequi personal and Bancolombia notices", async () => {
   assert.equal(b.ok, true, b.reason);
   assert.equal(b.payment.bank, "bancolombia");
   assert.equal(b.payment.amountCents, 400000);
+});
+
+test("Lulo bank: signed by lulobank.com, its transaction id is the dedupe key", async () => {
+  const r = await analyzeEmail(await luloEmail(), opts);
+  assert.equal(r.ok, true, r.reason);
+  assert.equal(r.payment.bank, "lulo");
+  assert.equal(r.payment.amountCents, 1250000);
+  assert.equal(r.payment.payerName, "Sofia Prueba Gomez");
+  assert.equal(r.payment.transactionId, "900000001");
+  assert.equal(r.payment.dkimDomain, "lulobank.com");
+  const again = await analyzeEmail(await luloEmail(), opts);
+  const other = await analyzeEmail(await luloEmail({ tx: "900000002" }), opts);
+  assert.equal(r.payment.dedupeKey, again.payment.dedupeKey, "a new Message-ID doesn't matter");
+  assert.notEqual(r.payment.dedupeKey, other.payment.dedupeKey);
+  // Lulo sends through Amazon SES: SES's own signature (d=amazonses.com) is not Lulo's and doesn't count.
+  assert.equal((await analyzeEmail(await luloEmail({}, {}, "amazonses.com"), opts)).reason, "not_a_bank");
+  // A Lulo-looking body signed by Nequi, or Lulo's signature on someone else's From, doesn't count either.
+  assert.equal((await analyzeEmail(await luloEmail({}, {}, "notificaciones.nequi.com.co"), opts)).reason, "not_a_bank");
+  const spoofed = await sign(buildEmail({ from: "notificaciones@nequi.com.co", subject: "¡Recibiste plata por Bre-B!", html: nequiNegociosHtml() }), "lulobank.com");
+  assert.equal((await analyzeEmail(spoofed, opts)).reason, "not_a_bank");
+  // Money sent from Lulo is not a payment.
+  assert.equal((await analyzeEmail(await luloEmail({ verb: "Enviaste" }), opts)).reason, "unrecognized");
+  assert.equal((await analyzeEmail(await luloEmail(), { ...opts, banks: ["nequi"] })).ok, false, "bank not enabled for the account");
 });
 
 test("same transaction twice -> same dedupe key", async () => {

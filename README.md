@@ -1,7 +1,7 @@
 # pagoradar
 
 Lee los **avisos de pago que te mandan los bancos por correo** (Nequi Negocios, Nequi,
-Bancolombia), comprueba que sean **auténticos** y le avisa a tus apps con un **webhook
+Bancolombia, Lulo bank), comprueba que sean **auténticos** y le avisa a tus apps con un **webhook
 firmado**: "entró un pago de $25.000 de Ana María Pérez por Bre-B a las 10:22".
 
 Sirve para cualquier proyecto: una rifa, una tienda, un sistema de reservas. Todo se configura desde
@@ -31,7 +31,7 @@ Banco ──correo──▶ tu Gmail ──filtro de reenvío──▶ pagos-xxx
 Cada aviso pasa por tres filtros antes de contar como pago:
 
 1. **Firma DKIM del banco.** El correo debe venir firmado por el dominio del banco
-   (`nequi.com.co`, `notificacionesbancolombia.com`…) y el remitente debe ser de ese mismo dominio.
+   (`nequi.com.co`, `notificacionesbancolombia.com`, `lulobank.com`…) y el remitente debe ser de ese mismo dominio.
    La firma tiene que cubrir **todo** el cuerpo (se rechaza `l=`) y la cabecera `To`. Si alguien
    escribe "Recibiste $1.000.000" desde otro lado, o cambia una cifra de un aviso real, la firma
    no cuadra y se rechaza. El reenvío de Gmail conserva la firma original, por eso funciona.
@@ -55,6 +55,7 @@ arreglar el lector). Los pagos se borran a los `RETENTION_DAYS` días (180 por d
 | `nequi_negocios` | "Detalle de tu venta por Bre-B"          | monto, estado, fecha, pagador, banco, referencia, número de transacción, método (QR/llave) |
 | `nequi`          | "¡Recibiste plata por Bre-B!"            | monto, pagador, banco de origen, fecha |
 | `bancolombia`    | "Alertas y Notificaciones" (transferencia recibida) | monto, pagador, cuenta (`*1234`), llave, fecha |
+| `lulo`           | "¡Recibiste plata por Bre-B!" (cuenta personal de Lulo bank) | monto, pagador, cuenta que recibe (`*1234`), número de transacción, fecha |
 
 Montos en cualquier formato (`$ 100`, `100.000`, `$4,000.00`); fechas en hora de Colombia.
 ¿Otro banco o un formato nuevo? Ver "Agregar un banco".
