@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-pagoradar reads bank payment-notice emails (Nequi Negocios, Nequi, Bancolombia) forwarded from Gmail, verifies them (DKIM), and notifies client apps with signed webhooks. It also works as a payment gateway: apps create **charges** (`/v1/charges`) and customers pay on a public checkout page. Everything is configured in a server-rendered admin panel; the README (in Spanish) is the user-facing spec.
+pagoradar reads bank payment-notice emails (Nequi Negocios, Nequi, Bancolombia, Lulo bank) forwarded from Gmail, verifies them (DKIM), and notifies client apps with signed webhooks. It also works as a payment gateway: apps create **charges** (`/v1/charges`) and customers pay on a public checkout page. Everything is configured in a server-rendered admin panel; the README (in Spanish) is the user-facing spec.
 
 ## Commands
 

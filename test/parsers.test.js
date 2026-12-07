@@ -4,7 +4,10 @@ import { htmlToText, normalizeName, titleCase } from "../src/text.js";
 import { nequiNegocios } from "../src/parsers/nequiNegocios.js";
 import { nequi } from "../src/parsers/nequi.js";
 import { bancolombia } from "../src/parsers/bancolombia.js";
-import { bancolombiaText, nequiNegociosHtml, nequiPersonalHtml } from "./fixtures.js";
+import { lulo } from "../src/parsers/lulo.js";
+import { PARSERS } from "../src/parsers/index.js";
+import { squash } from "../src/text.js";
+import { bancolombiaText, luloText, nequiNegociosHtml, nequiPersonalHtml } from "./fixtures.js";
 
 test("Nequi Negocios: every field of the sale", () => {
   const text = htmlToText(nequiNegociosHtml());
@@ -55,6 +58,39 @@ test("Bancolombia: US-style amount, account and llave", () => {
   assert.equal(alt.amountCents, 5000000);
   assert.equal(alt.payerName, "PEDRO PRUEBA");
   assert.equal(alt.method, "transfer");
+});
+
+test("Lulo bank: fields on their own lines, \"•\" separators, date and hour apart", () => {
+  const text = squash(luloText());
+  assert.ok(lulo.matches(text));
+  assert.deepEqual(lulo.parse(text), {
+    approved: true,
+    amountCents: 1250000,
+    payerName: "SOFIA PRUEBA GOMEZ",
+    payerBank: null,
+    reference: null,
+    transactionId: "900000001",
+    method: "breb",
+    methodText: null,
+    accountHint: "*1111",
+    paidAt: "2026-10-26T21:56:00.000Z",
+  });
+  assert.equal(lulo.parse(squash(luloText({ amount: "$1" }))).amountCents, 100);
+  assert.equal(lulo.parse(squash(luloText({ amount: "$ 1.234,56" }))).amountCents, 123456);
+  assert.equal(lulo.parse(squash(luloText({ payer: "MARIA FERNANDA PRUEBA\r\nGONZALEZ" }))).payerName, "MARIA FERNANDA PRUEBA GONZALEZ", "a long name wrapped by the mail client");
+  // Money that LEFT the account has the same layout: never a payment.
+  assert.equal(lulo.matches(squash(luloText({ verb: "Enviaste" }).replace(" de ", " a "))), false);
+  // Without its hour the date would be midnight: the email's Date is used instead.
+  assert.equal(lulo.parse(squash(luloText()).replace(/Hora [^©]+/, "")).paidAt, null);
+});
+
+test("Lulo and Nequi share the subject: the body decides, and Lulo is tried first", () => {
+  const luloBody = squash(luloText());
+  const nequiBody = htmlToText(nequiPersonalHtml());
+  assert.equal(PARSERS.find((p) => p.matches(luloBody))?.id, "lulo");
+  assert.equal(PARSERS.find((p) => p.matches(nequiBody))?.id, "nequi");
+  assert.equal(lulo.matches(nequiBody), false, "no Lulo marker in a Nequi notice");
+  assert.ok(PARSERS.indexOf(lulo) < PARSERS.findIndex((p) => p.id === "nequi"));
 });
 
 test("names", () => {

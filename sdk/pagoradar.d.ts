@@ -1,4 +1,4 @@
-export type Bank = "nequi_negocios" | "nequi" | "bancolombia";
+export type Bank = "nequi_negocios" | "nequi" | "bancolombia" | "lulo";
 export type ChargeStatus = "pending" | "paid" | "expired" | "canceled";
 
 export interface Account {
