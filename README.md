@@ -375,7 +375,7 @@ const event = constructEvent(rawBody, req.headers["pagoradar-signature"], proces
 if (event.type === "charge.paid") await markOrderPaid(event.data.reference);
 ```
 
-También `pr.accounts.create/list/get/update/remove`, `pr.domains.list`, `pr.charges.list/get/cancel/pay`,
+También `pr.accounts.create/list/get/update/remove`, `pr.accounts.qr.get/set/remove`, `pr.domains.list`, `pr.charges.list/get/cancel/pay`,
 `pr.payments.list` y `pr.webhooks.test`. Los errores son `PagoradarError` con `status`.
 
 ### Cuentas receptoras por API (para tus clientes)
@@ -392,6 +392,9 @@ pagoradar. Todas con `Authorization: Bearer <API key de la app>`:
 | `GET /v1/accounts/<id>` | Una cuenta: `status` (`pending` → `active`, o `disabled`), `confirmationCode` / `confirmationLink` de Gmail, `lastPaymentAt`… |
 | `PATCH /v1/accounts/<id>` | Cambiar `name`, `ownerEmails`, `banks`, `tenantRef`, `payKey`, `payHolder`, `silentAfterHours` o `active` |
 | `DELETE /v1/accounts/<id>` | La elimina; si ya tiene pagos, solo la desactiva |
+| `GET /v1/accounts/<id>/qr` | El QR de Bre-B de la cuenta: `{ image, payload, amountFormat, readable }` |
+| `PUT /v1/accounts/<id>/qr` | `{ "image": "<base64 o data URI, PNG/JPG, hasta 300 KB>", "payload": "<texto del QR>", "amountFormat": "keep" }`: subir o cambiar el QR. Todo opcional (al menos uno); una imagen nueva sin `payload` borra el texto anterior |
+| `DELETE /v1/accounts/<id>/qr` | Quitar el QR |
 
 La cuenta trae `address` y `setup` (`forwardTo` y `gmailFilterFrom`, el texto para el filtro de
 Gmail): con eso tu app arma la guía para su cliente. Los eventos `account.confirmation_code` y

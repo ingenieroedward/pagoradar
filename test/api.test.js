@@ -164,3 +164,46 @@ test("account.silent: once per silence, only for accounts that were working, and
   assert.equal(store.accounts.get(a.id).silent, false);
   store.accounts.remove(a.id);
 });
+
+test("account QR by API: upload, read, text with the amount, replace, remove; another app can't", async () => {
+  const { crc16 } = await import("../src/emvqr.js");
+  const tlv = (id, v) => `${id}${String(v.length).padStart(2, "0")}${v}`;
+  const body = tlv("00", "01") + tlv("01", "11") + tlv("26", tlv("01", "@tienda")) + tlv("53", "170") + tlv("58", "CO") + tlv("59", "TIENDA PRUEBA");
+  const payload = `${body}6304${crc16(`${body}6304`)}`;
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]).toString("base64");
+  const acc = await (await api(keyA, "/v1/accounts", { method: "POST", body: { name: "Con QR", ownerEmails: [OWNER], payKey: "@tienda" } })).json();
+  const qrPath = `/v1/accounts/${acc.id}/qr`;
+
+  assert.deepEqual(await (await api(keyA, qrPath)).json(), { image: null, payload: null, amountFormat: null, readable: false });
+  assert.equal((await api(keyB, qrPath)).status, 404, "another app's account");
+  assert.equal((await api(keyB, qrPath, { method: "PUT", body: { image: png } })).status, 404);
+  assert.equal((await api(keyA, qrPath, { method: "PUT", body: {} })).status, 400);
+  assert.equal((await api(keyA, qrPath, { method: "PUT", body: { image: Buffer.from("<svg/>").toString("base64") } })).status, 400, "only PNG or JPEG");
+  assert.equal((await api(keyA, qrPath, { method: "PUT", body: { payload: "hola" } })).status, 400, "not an EMVCo QR");
+  assert.equal((await api(keyA, qrPath, { method: "PUT", body: { amountFormat: "keep" } })).status, 400, "the amount needs the text");
+  assert.equal((await api(keyA, qrPath, { method: "PUT", body: { image: Buffer.alloc(301 * 1024, 1).toString("base64") } })).status, 413);
+
+  let r = await api(keyA, qrPath, { method: "PUT", body: { image: `data:image/png;base64,${png}`, payload } });
+  assert.equal(r.status, 200);
+  let qr = await r.json();
+  assert.equal(qr.image, `data:image/png;base64,${png}`);
+  assert.equal(qr.payload, payload);
+  assert.equal(qr.amountFormat, "keep", "a first readable QR carries the amount");
+  assert.equal(qr.readable, true);
+
+  // Charges of that account bring the QR with the amount; the checkout page shows the image.
+  const charge = await (await api(keyA, "/v1/charges", { method: "POST", body: { account: acc.id, amount: 15000 } })).json();
+  assert.equal(charge.qr.includesAmount, true);
+
+  r = await api(keyA, qrPath, { method: "PUT", body: { amountFormat: null } });
+  assert.equal((await r.json()).amountFormat, null);
+
+  // A new image without its text drops the old text: customers never see a QR that was replaced.
+  qr = await (await api(keyA, qrPath, { method: "PUT", body: { image: png } })).json();
+  assert.equal(qr.payload, null);
+  assert.equal(qr.readable, false);
+
+  qr = await (await api(keyA, qrPath, { method: "DELETE" })).json();
+  assert.equal(qr.image, null);
+  assert.ok(!store.accountQr.get(acc.id));
+});

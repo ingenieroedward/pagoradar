@@ -23,6 +23,19 @@ export interface Account {
   setup: { forwardTo: string; gmailFilterFrom: string };
 }
 
+/** "keep": the amount without decimals (recommended); "plain"/"decimal": also marked as one-time, which some banks refuse. */
+export type QrAmountFormat = "keep" | "plain" | "decimal";
+
+export interface AccountQr {
+  /** data:image/png|jpeg;base64,… */
+  image: string | null;
+  payload: string | null;
+  /** null: customers get the bank's QR and type the amount. */
+  amountFormat: QrAmountFormat | null;
+  /** The text is a valid EMVCo payment QR. */
+  readable: boolean;
+}
+
 export interface AccountFields {
   name?: string;
   ownerEmails?: string[];
@@ -132,6 +145,13 @@ export class Pagoradar {
     get(id: string): Promise<Account>;
     update(id: string, fields: AccountFields): Promise<Account>;
     remove(id: string): Promise<{ id: string; deleted: boolean; disabled?: boolean }>;
+    /** The account's Bre-B QR, shown on the checkout page and in `charge.qr`. */
+    qr: {
+      get(id: string): Promise<AccountQr>;
+      /** `image`: PNG or JPEG in base64 (or a data URI), up to 300 KB. `payload`: the text inside the QR. A new image without `payload` drops the old text. */
+      set(id: string, fields: { image?: string; payload?: string | null; amountFormat?: QrAmountFormat | null }): Promise<AccountQr>;
+      remove(id: string): Promise<AccountQr>;
+    };
   };
   /** The receiving domains this app may create accounts in. */
   domains: { list(): Promise<{ name: string; default: boolean }[]> };

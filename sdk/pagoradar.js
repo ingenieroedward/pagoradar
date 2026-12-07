@@ -40,6 +40,11 @@ export class Pagoradar {
       get: (id) => this.request("GET", `/v1/accounts/${seg(id)}`),
       update: (id, fields) => this.request("PATCH", `/v1/accounts/${seg(id)}`, fields),
       remove: (id) => this.request("DELETE", `/v1/accounts/${seg(id)}`),
+      qr: {
+        get: (id) => this.request("GET", `/v1/accounts/${seg(id)}/qr`),
+        set: (id, fields) => this.request("PUT", `/v1/accounts/${seg(id)}/qr`, fields),
+        remove: (id) => this.request("DELETE", `/v1/accounts/${seg(id)}/qr`),
+      },
     };
     this.domains = {
       list: () => this.request("GET", "/v1/domains").then((r) => r.domains),

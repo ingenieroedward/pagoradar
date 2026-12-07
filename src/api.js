@@ -2,7 +2,7 @@ import { BANK_IDS, gmailFilterFor } from "./parsers/index.js";
 import { rateLimiter, readBody, sendJson } from "./http.js";
 import { chargeDTO, createCharge, expireCharges, payManually } from "./charges.js";
 import { deliverDue, makeEvent, queueEvent } from "./webhooks.js";
-import { qrForCharge } from "./emvqr.js";
+import { isEmvQr, qrForCharge } from "./emvqr.js";
 
 const MAX_ACCOUNTS_PER_APP = 5000;
 const createLimit = rateLimiter(60, 3600_000);
@@ -48,8 +48,8 @@ export function chooseDomain(store, appId, requested) {
   return { domain: allowed[0].name };
 }
 
-async function readJson(req) {
-  const body = await readBody(req, 16 * 1024);
+async function readJson(req, max = 16 * 1024) {
+  const body = await readBody(req, max);
   if (body === null) return { error: "Cuerpo demasiado grande" };
   if (!body.length) return { value: {} };
   try {
@@ -58,6 +58,62 @@ async function readJson(req) {
   } catch {
     return { error: "JSON inválido" };
   }
+}
+
+/** The same limit as uploading it in the panel. */
+const MAX_QR_BYTES = 300 * 1024;
+export const QR_FORMATS = ["keep", "plain", "decimal"];
+
+/** An account's QR as the API shows it; `image` is a data URI, like the panel embeds it. */
+function qrDTO(qr) {
+  return {
+    image: qr?.image ?? null,
+    payload: qr?.payload ?? null,
+    amountFormat: qr?.payload ? (qr.amountFormat ?? null) : null,
+    readable: isEmvQr(qr?.payload),
+  };
+}
+
+/**
+ * PUT /v1/accounts/:id/qr. `image`: PNG or JPEG, base64 or a data URI, told apart by its bytes (never SVG: the
+ * checkout page is public). `payload`: the text inside the QR (this side can't read images). Same rules as the panel:
+ * a new image without text drops the old text, so customers are never shown a QR that was replaced; the first
+ * readable text gets the amount ("keep") unless the app says otherwise.
+ */
+function qrFields(input, current) {
+  const fail = (error, status = 400) => ({ error, status });
+  const out = {};
+  if (input.image === undefined && input.payload === undefined && input.amountFormat === undefined) {
+    return fail("Manda image, payload o amountFormat");
+  }
+  if (input.image !== undefined) {
+    if (typeof input.image !== "string" || !input.image) return fail("image: la imagen en base64 (o data URI), PNG o JPG");
+    const b64 = input.image.replace(/^data:image\/(?:png|jpe?g);base64,/i, "").replace(/\s/g, "");
+    if (!/^[A-Za-z0-9+/]+=*$/.test(b64)) return fail("image: base64 inválido");
+    const bytes = Buffer.from(b64, "base64");
+    if (bytes.length > MAX_QR_BYTES) return fail("La imagen pesa demasiado: máximo 300 KB.", 413);
+    const isPng = bytes.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    const isJpeg = bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
+    if (!isPng && !isJpeg) return fail("image: solo PNG o JPG");
+    out.image = `data:image/${isPng ? "png" : "jpeg"};base64,${bytes.toString("base64")}`;
+  }
+  if (input.payload !== undefined && input.payload !== null && input.payload !== "") {
+    if (typeof input.payload !== "string" || !isEmvQr(input.payload.trim())) return fail("payload: no es un QR de pagos válido (EMVCo); revisa que esté completo");
+    out.payload = input.payload.trim();
+  } else if (input.payload !== undefined || out.image !== undefined) {
+    out.payload = null;
+  }
+  const payload = out.payload !== undefined ? out.payload : (current?.payload ?? null);
+  if (input.amountFormat !== undefined) {
+    if (input.amountFormat !== null && !QR_FORMATS.includes(input.amountFormat)) return fail(`amountFormat: ${QR_FORMATS.join(", ")} o null`);
+    if (input.amountFormat && !payload) return fail("amountFormat: para incluir el valor, primero manda payload");
+    out.amountFormat = input.amountFormat;
+  } else if (!payload) {
+    out.amountFormat = null;
+  } else if (out.payload && !current?.payload) {
+    out.amountFormat = "keep";
+  }
+  return { value: out };
 }
 
 /** Validates the editable fields; `partial` for PATCH (only what was sent). */
@@ -106,6 +162,9 @@ function accountFields(input, { partial = false } = {}) {
  *   GET    /v1/accounts/:id                                 one account (status, Gmail confirmation code…)
  *   PATCH  /v1/accounts/:id                                 change name / ownerEmails / banks / tenantRef / silentAfterHours / active
  *   DELETE /v1/accounts/:id                                 delete it (or disable it, when it already has payments)
+ *   GET    /v1/accounts/:id/qr                              the account's Bre-B QR (image, text, amountFormat)
+ *   PUT    /v1/accounts/:id/qr   { image?, payload?, amountFormat? }   set it, as the panel does
+ *   DELETE /v1/accounts/:id/qr                              remove it
  *   POST   /v1/charges                                      ask a customer for an amount (unique amount + checkout page)
  *   GET    /v1/charges?status=&reference=&account=&tenantRef=
  *   GET    /v1/charges/:id
@@ -175,6 +234,29 @@ export async function handleApi(req, res, url, ctx) {
     const tenantRef = url.searchParams.get("tenantRef");
     const list = tenantRef ? store.accounts.byTenant(app.id, tenantRef) : store.accounts.list(app.id);
     return done(200, { accounts: list.map(accountDTO) });
+  }
+
+  const q = path.match(/^\/v1\/accounts\/([\w-]+)\/qr$/);
+  if (q) {
+    const a = store.accounts.get(q[1]);
+    if (!a || a.appId !== app.id) return done(404, { error: "Cuenta no encontrada" });
+    if (req.method === "GET") return done(200, qrDTO(store.accountQr.get(a.id)));
+    if (req.method === "DELETE") {
+      store.accountQr.remove(a.id);
+      audit("Quitó el QR de la cuenta", a.id, a.name);
+      return done(200, qrDTO(null));
+    }
+    if (req.method === "PUT") {
+      // Base64 grows the image by a third; leave room for the text too.
+      const body = await readJson(req, Math.ceil(MAX_QR_BYTES * 4 / 3) + 8 * 1024);
+      if (body.error) return done(body.error === "Cuerpo demasiado grande" ? 413 : 400, { error: body.error === "Cuerpo demasiado grande" ? "La imagen pesa demasiado: máximo 300 KB." : body.error });
+      const v = qrFields(body.value, store.accountQr.get(a.id));
+      if (v.error) return done(v.status ?? 400, { error: v.error });
+      store.accountQr.set(a.id, v.value);
+      audit("Cambió el QR de la cuenta", a.id, `${a.name}${v.value.image !== undefined ? " · imagen" : ""}${v.value.payload ? " · texto" : ""}`);
+      return done(200, qrDTO(store.accountQr.get(a.id)));
+    }
+    return done(405, { error: "Método no permitido" });
   }
 
   const m = path.match(/^\/v1\/accounts\/([\w-]+)$/);
