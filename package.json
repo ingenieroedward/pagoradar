@@ -17,7 +17,8 @@
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning src/server.js",
     "test": "node --disable-warning=ExperimentalWarning --test \"test/**/*.test.js\"",
-    "check-email": "node --disable-warning=ExperimentalWarning scripts/check-email.js"
+    "check-email": "node --disable-warning=ExperimentalWarning scripts/check-email.js",
+    "reset-access": "node --disable-warning=ExperimentalWarning scripts/reset-access.js"
   },
   "dependencies": {
     "mailauth": "^7.1.0",

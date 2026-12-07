@@ -131,6 +131,11 @@ sitios, cabeceras CSP / `X-Frame-Options`, y un **registro de cambios** de quié
 secretos de webhook y de 2 pasos se guardan **cifrados** con `MASTER_KEY`; las API keys, solo su huella.
 Otra persona entra con un enlace de invitación de un solo uso: elige su contraseña y configura sus 2 pasos.
 
+**¿Olvidaste la contraseña (o perdiste el código de 2 pasos)?** pagoradar no envía correos, así que se recupera
+desde el servidor: en Dokploy → el servicio → **Terminal**, corre `npm run reset-access -- tu@correo.com`. Imprime
+un enlace de un solo uso (vence en 7 días) para elegir una contraseña nueva y configurar de nuevo los 2 pasos; la
+contraseña anterior deja de servir. Queda en el registro de cambios. Sirve para cualquier persona del panel.
+
 
 **Passkeys:** en **Mi cuenta → Passkeys**, con tu código de 2 pasos actual, agregas una passkey (Face ID, huella,
 Windows Hello, 1Password…). Después entras con **Entrar con passkey**, sin correo, contraseña ni código: el
