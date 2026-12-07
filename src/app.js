@@ -15,7 +15,12 @@ export { ingestSignature };
  *   /docs          developer documentation — see docs.js
  *   GET /health
  *   everything else: the admin panel (password + 2-step code) — see admin/routes.js
+ * On an old hostname (REDIRECT_HOSTS), the panel and the docs redirect to PUBLIC_URL; the rest keeps answering there.
  */
+
+/** What still answers on an old hostname: apps' integrations, the Worker, payment links already sent, and their files. */
+const KEEP_ON_OLD_HOST = /^\/(v1|ingest|health|c|static|icons)(\/|$)|^\/favicon\./;
+
 export function createApp(ctx) {
   const { store, config, resolver, log = console.log } = ctx;
   const full = { ...ctx, log };
@@ -42,6 +47,12 @@ export function createApp(ctx) {
       }
       if (await handleApi(req, res, url, full)) return;
       if (await handleCheckout(req, res, url, full)) return;
+      // A 302, not a 301: browsers keep 301s forever, and the redirect may change.
+      const host = String(req.headers.host ?? "").toLowerCase().replace(/:\d+$/, "");
+      if (config.redirectHosts?.includes(host) && (req.method === "GET" || req.method === "HEAD") && !KEEP_ON_OLD_HOST.test(path)) {
+        res.writeHead(302, { Location: `${config.publicUrl}${url.pathname}${url.search}`, "Cache-Control": "no-store" });
+        return res.end();
+      }
       if (handleDocs(req, res, url, full)) return;
       return await handleAdmin(req, res, url, full);
     } catch (e) {
