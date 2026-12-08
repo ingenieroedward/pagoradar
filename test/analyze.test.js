@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { analyzeEmail } from "../src/analyze.js";
-import { OWNER, bancolombiaEmail, buildEmail, gmailConfirmationEmail, luloEmail, nequiNegociosEmail, yahooVerificationEmail, nequiNegociosHtml, nequiPersonalEmail, resolverFor, sign } from "./fixtures.js";
+import { OWNER, bancolombiaEmail, bbvaEmail, buildEmail, gmailConfirmationEmail, luloEmail, nequiNegociosEmail, yahooVerificationEmail, nequiNegociosHtml, nequiPersonalEmail, resolverFor, sign } from "./fixtures.js";
 
 const opts = { ownerEmails: [OWNER], resolver: resolverFor() };
 
@@ -164,4 +164,15 @@ test("Yahoo verification: read only from Yahoo's system senders, signed by Yahoo
   assert.equal(signIn.reason, "not_a_bank");
   // Without knowing the inbound address (the .eml checker), nothing is taken as Yahoo's verification.
   assert.equal((await analyzeEmail(await yahooVerificationEmail(), { ...opts, address: null })).reason, "not_a_bank");
+});
+
+test("BBVA: accepted when bbva.com signs; amazonses.com alone is not BBVA", async () => {
+  const opts = { ownerEmails: [OWNER], resolver: resolverFor() };
+  const r = await analyzeEmail(await bbvaEmail(), opts);
+  assert.equal(r.ok, true, r.reason);
+  assert.equal(r.payment.bank, "bbva");
+  assert.equal(r.payment.payerName, "Pedro Prueba Gomez");
+  assert.equal(r.payment.dkimDomain, "bbva.com");
+  assert.equal(r.payment.amountCents, 900000);
+  assert.equal((await analyzeEmail(await bbvaEmail({}, {}, "amazonses.com"), opts)).reason, "not_a_bank");
 });

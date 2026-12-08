@@ -5,9 +5,10 @@ import { nequiNegocios } from "../src/parsers/nequiNegocios.js";
 import { nequi } from "../src/parsers/nequi.js";
 import { bancolombia } from "../src/parsers/bancolombia.js";
 import { lulo } from "../src/parsers/lulo.js";
+import { bbva } from "../src/parsers/bbva.js";
 import { PARSERS } from "../src/parsers/index.js";
 import { squash } from "../src/text.js";
-import { bancolombiaText, luloText, nequiNegociosHtml, nequiPersonalHtml } from "./fixtures.js";
+import { bancolombiaText, bbvaText, luloText, nequiNegociosHtml, nequiPersonalHtml } from "./fixtures.js";
 
 test("Nequi Negocios: every field of the sale", () => {
   const text = htmlToText(nequiNegociosHtml());
@@ -96,4 +97,26 @@ test("Lulo and Nequi share the subject: the body decides, and Lulo is tried firs
 test("names", () => {
   assert.equal(normalizeName("  José  Díaz-Pérez Muñoz "), "JOSE DIAZ PEREZ MUNOZ");
   assert.equal(titleCase("ANA MARÍA DE LA PEÑA"), "Ana María De La Peña");
+});
+
+test("BBVA Bre-B: amount, payer, key type, account, operation code, date year first", () => {
+  const text = squash(bbvaText());
+  assert.ok(bbva.matches(text));
+  assert.equal(PARSERS.find((p) => p.matches(text))?.id, "bbva");
+  assert.deepEqual(bbva.parse(text), {
+    approved: true,
+    amountCents: 900000,
+    payerName: "PEDRO PRUEBA GOMEZ",
+    payerBank: null,
+    reference: null,
+    transactionId: "20261208000000001ENT000000000000000",
+    method: "breb",
+    methodText: "llave alfanumérica",
+    accountHint: "*1234",
+    paidAt: "2026-12-08T19:57:00.000Z",
+  });
+  assert.equal(bbva.parse(squash(bbvaText({ amount: "$ 1.250.000,50" }))).amountCents, 125000050);
+  assert.equal(bbva.parse(squash(bbvaText({ payer: "MARIA FERNANDA\r\nPRUEBA" }))).payerName, "MARIA FERNANDA PRUEBA");
+  assert.equal(bbva.matches(squash(bbvaText()).replace("Valor recibido", "Valor enviado")), false, "only money that came in");
+  for (const p of PARSERS.filter((p) => p !== bbva)) assert.equal(p.matches(text), false, `${p.id} must not read a BBVA notice`);
 });

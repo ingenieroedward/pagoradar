@@ -267,7 +267,7 @@ test("REDIRECT_HOSTS: the old host's panel and docs go to PUBLIC_URL; API, inges
 });
 
 test("capturing a new bank's notices: only senders an admin listed keep their text, with what the signature covered", async () => {
-  const notice = (from = "notificacionesbreb@bbva.com", domain = "bbva.com") =>
+  const notice = (from = "avisos@evil.example", domain = "evil.example") =>
     sign(buildEmail({ from, to: OWNER, subject: "Recibiste dinero en tu cuenta a través de Bre-B.", text: "Hola PRUEBA, recibiste $ 12.345 de ANA PRUEBA por Bre-B." }), domain);
   const last = () => store.inbox.list()[0];
 
@@ -275,13 +275,13 @@ test("capturing a new bank's notices: only senders an admin listed keep their te
   assert.equal(last().reason, "not_a_bank");
   assert.equal(last().snippet, null, "nothing kept until an admin asks");
 
-  store.settings.set("capture_senders", "bbva.com");
+  store.settings.set("capture_senders", "evil.example");
   await rawIngest(await notice());
   assert.equal(last().reason, "not_a_bank");
-  assert.match(last().snippet, /d=bbva\.com · pass · cubre To · cuerpo completo/);
+  assert.match(last().snippet, /d=evil\.example · pass · cubre To · cuerpo completo/);
   assert.match(last().snippet, /recibiste \$ 12\.345 de ANA PRUEBA/);
 
-  await rawIngest(await notice("alguien@evil.example", "evil.example"));
+  await rawIngest(await notice("alguien@amazonses.com", "amazonses.com"));
   assert.equal(last().snippet, null, "other senders still aren't kept");
   store.settings.set("capture_senders", "");
 });
