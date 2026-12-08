@@ -56,7 +56,7 @@
 <section id="introduccion">
   <p class="eyebrow">Documentación para desarrolladores</p>
   <h1>Cobra por Bre-B y entérate al instante</h1>
-  <p class="lead">pagoradar lee los avisos que el banco le manda al dueño de una cuenta (Nequi Negocios, Nequi, Bancolombia, Lulo bank), comprueba que sean auténticos y le avisa a tu app con un <b>webhook firmado</b>. Encima de eso puedes crear <b>cobros</b>: un valor único por pedido, una página de pago lista y el evento <code>charge.paid</code> cuando el banco confirma. Sin pasarela intermedia ni comisiones: el dinero llega directo a la cuenta.</p>
+  <p class="lead">pagoradar lee los avisos que el banco le manda al dueño de una cuenta (Nequi Negocios, Nequi, Bancolombia, Lulo bank, BBVA), comprueba que sean auténticos y le avisa a tu app con un <b>webhook firmado</b>. Encima de eso puedes crear <b>cobros</b>: un valor único por pedido, una página de pago lista y el evento <code>charge.paid</code> cuando el banco confirma. Sin pasarela intermedia ni comisiones: el dinero llega directo a la cuenta.</p>
   <div class="flow" role="img" aria-label="Flujo: tu app crea un cobro, el cliente paga por Bre-B, el banco avisa, pagoradar envía charge.paid a tu app">
     <div class="flow-step"><b>1</b><span>Tu app crea un cobro</span><code>POST /v1/charges</code></div>
     <div class="flow-step"><b>2</b><span>El cliente paga el valor exacto</span><code>Bre-B · llave</code></div>
@@ -140,7 +140,7 @@ Content-Type: application/json</code></pre>
       <tr><td><code>name</code> <span class="type">texto</span></td><td>Para reconocerla (1 a 60 caracteres).</td></tr>
       <tr><td><code>address</code> <span class="type">texto</span></td><td>Dirección a la que el Gmail del dueño reenvía los avisos.</td></tr>
       <tr><td><code>ownerEmails</code> <span class="type">lista</span></td><td>Correos donde el banco avisa. Un aviso dirigido a otro correo se rechaza.</td></tr>
-      <tr><td><code>banks</code> <span class="type">lista</span></td><td><code>nequi_negocios</code>, <code>nequi</code>, <code>bancolombia</code>, <code>lulo</code>.</td></tr>
+      <tr><td><code>banks</code> <span class="type">lista</span></td><td><code>nequi_negocios</code>, <code>nequi</code>, <code>bancolombia</code>, <code>lulo</code>, <code>bbva</code>.</td></tr>
       <tr><td><code>tenantRef</code> <span class="type">texto · null</span></td><td>Tu id del cliente (hasta 120).</td></tr>
       <tr><td><code>status</code> <span class="type">texto</span></td><td><code>pending</code> (falta el primer aviso) → <code>active</code>, o <code>disabled</code>.</td></tr>
       <tr><td><code>confirmationCode</code>, <code>confirmationLink</code> <span class="type">texto · null</span></td><td>El código (o el enlace) que Gmail o Yahoo Mail Plus manda al agregar la dirección de reenvío, para mostrárselo a tu cliente.</td></tr>
@@ -595,6 +595,7 @@ function matches(payment, expected) {
       <tr><td><code>nequi</code></td><td>"¡Recibiste plata por Bre-B!"</td><td><code>notificaciones@nequi.com.co</code></td></tr>
       <tr><td><code>bancolombia</code></td><td>Transferencia recibida (llave o cuenta)</td><td><code>alertasynotificaciones@an.notificacionesbancolombia.com</code></td></tr>
       <tr><td><code>lulo</code></td><td>"¡Recibiste plata por Bre-B!" (cuenta personal)</td><td><code>notificaciones@lulobank.com</code></td></tr>
+      <tr><td><code>bbva</code></td><td>"Recibiste dinero en tu cuenta a través de Bre-B."</td><td><code>notificacionesbreb@bbva.com</code></td></tr>
     </tbody>
   </table>
   <p>¿Necesitas otro banco? Se agrega con un aviso real de ejemplo (sin datos personales).</p>

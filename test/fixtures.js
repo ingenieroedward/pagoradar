@@ -82,6 +82,16 @@ export const bancolombiaEmail = (o = {}, h = {}) =>
     { headerList: "From:Reply-To:Subject:To:MIME-Version:Content-Type" },
   );
 
+// BBVA Bre-B: one field per line, date year first, operation code of digits and letters.
+export const bbvaText = ({ amount = "$ 9.000,00", payer = "PEDRO PRUEBA GOMEZ", tx = "20261208000000001ENT000000000000000" } = {}) =>
+  `Tu dinero ya está disponible\r\n\r\nAna Prueba , ya está disponible en tu Cuenta BBVA el dinero que ${payer} envió a tu llave de Alfanumérica.\r\n` +
+  `Ingresa a nuestros canales digitales para confirmar tu nuevo saldo.\r\n\r\nDetalles de la operación\r\nFecha y hora\r\n2026/12/08 14:57\r\n` +
+  `Valor recibido\r\n${amount}\r\nPersona que envía\r\n${payer}\r\nTipo de llave\r\nAlfanumérica\r\nCuenta destino\r\n*****1234\r\n` +
+  `Código de operación\r\n${tx}\r\n\r\nHazlo fácil, hazlo desde tu app\r\n¿No fuiste tú? Comunícate a la Línea BBVA.\r\nBBVA Colombia. Establecimiento Bancario.\r\n`;
+
+export const bbvaEmail = (o = {}, h = {}, domain = "bbva.com") =>
+  sign(buildEmail({ from: "BBVA <notificacionesbreb@bbva.com>", subject: "Recibiste dinero en tu cuenta a través de Bre-B.", text: bbvaText(o), ...h }), domain);
+
 export const luloEmail = (o = {}, h = {}, domain = "lulobank.com") =>
   sign(buildEmail({ from: "Notificaciones Lulo bank <notificaciones@lulobank.com>", subject: "¡Recibiste plata por Bre-B! 🤑", text: luloText(o), ...h }), domain);
 

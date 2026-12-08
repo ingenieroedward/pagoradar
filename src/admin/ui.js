@@ -67,7 +67,7 @@ export function fmtAgo(iso) {
   return d <= 7 ? `hace ${d} ${d === 1 ? "día" : "días"}` : fmtDate(iso);
 }
 
-export const BANK_LABEL = { nequi_negocios: "Nequi Negocios", nequi: "Nequi", bancolombia: "Bancolombia", lulo: "Lulo bank" };
+export const BANK_LABEL = { nequi_negocios: "Nequi Negocios", nequi: "Nequi", bancolombia: "Bancolombia", lulo: "Lulo bank", bbva: "BBVA" };
 export const REASON_LABEL = {
   dkim_failed: "Sin firma válida del banco (posible correo falso)",
   weak_signature: "Firma del banco incompleta",
