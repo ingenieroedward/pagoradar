@@ -2,14 +2,14 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openStore } from "../src/store.js";
 import { createApp } from "../src/app.js";
 import { importLegacySources } from "../src/importLegacy.js";
 import { validateSources } from "../src/config.js";
-import { masterKeyFrom, totpAt, totpStep, decrypt } from "../src/security.js";
+import { decrypt, hashPassword, masterKeyFrom, totpAt, totpStep } from "../src/security.js";
 import { deliver } from "../worker/src/index.js";
 import { OWNER, buildEmail, gmailConfirmationEmail, nequiNegociosEmail, resolverFor } from "./fixtures.js";
 import { crc16 } from "../src/emvqr.js";
@@ -764,4 +764,51 @@ test("legacy import: a v1 database and PAGORADAR_SOURCES become an app + account
   assert.equal(s2.payments.get("pay_old1").accountId, acc.id, "old payments attached to the account");
   assert.equal(s2.settings.get("inbound_domain"), "pagos.edwsystem.com");
   s2.close();
+});
+
+test("lost password: the server's reset-access command prints a one-use link; the person chooses a new password and 2-step code", async () => {
+  const { execFileSync } = await import("node:child_process");
+
+  // The command, against a database file like the server's.
+  const dir = mkdtempSync(join(tmpdir(), "pagoradar-reset-"));
+  try {
+    const dbPath = join(dir, "pagoradar.db");
+    const fileStore = openStore(dbPath, { masterKey });
+    fileStore.admins.create({ email: "duena@example.com", passwordHash: await hashPassword("clave-olvidada-1") });
+    fileStore.close();
+    const env = { ...process.env, DATABASE_PATH: dbPath, MASTER_KEY: "cd".repeat(32), PUBLIC_URL: "https://app.pagoradar.win" };
+    const run = (email) => execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", "scripts/reset-access.js", email], { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    const out = run("Duena@Example.com");
+    const token = out.match(/https:\/\/app\.pagoradar\.win\/invite\/([\w-]+)/)?.[1];
+    assert.ok(token, out);
+    const check = openStore(dbPath, { masterKey });
+    assert.equal(check.admins.byInvite(token)?.email, "duena@example.com");
+    check.close();
+    assert.throws(() => run("nadie@example.com"), /No hay ninguna persona/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  // The link, for someone who already used pagoradar (password and 2-step code they no longer have).
+  const person = store.admins.create({ email: "olvido@example.com", passwordHash: await hashPassword("clave-olvidada-1") });
+  const token = store.admins.newInvite(person.id);
+  const b = browser();
+  await b.req(`/invite/${token}`);
+  // Its own IP: the rest of this file's logins already used up 127.0.0.1's attempts.
+  const ip = { "cf-connecting-ip": "203.0.113.7" };
+  let r = await b.req(`/invite/${token}`, { method: "POST", headers: ip, form: { _csrf: b.csrf(), password: "clave-nueva-123", password2: "clave-nueva-123" } });
+  assert.equal(r.location, "/login/2fa/setup");
+  r = await b.req("/login/2fa/setup");
+  const secret = r.text.match(/data-copy="([A-Z2-7]{32})"/)[1];
+  r = await b.req("/login/2fa/setup", { method: "POST", form: { _csrf: b.csrf(), code: code(secret) } });
+  assert.equal(r.location, "/");
+  assert.equal((await b.req(`/invite/${token}`)).status, 404, "the link works once");
+
+  const login = async (password) => {
+    const x = browser();
+    await x.req("/login");
+    return x.req("/login", { method: "POST", headers: ip, form: { _csrf: x.csrf(), email: "olvido@example.com", password } });
+  };
+  assert.equal((await login("clave-olvidada-1")).status, 400, "the old password no longer works");
+  assert.equal((await login("clave-nueva-123")).location, "/login/2fa");
 });
