@@ -112,7 +112,14 @@ export async function analyzeEmail(raw, { ownerEmails = [], banks = BANK_IDS, re
     const passed = auth.dkim.results.filter((r) => r.status?.result === "pass");
     // A bank signature that doesn't cover To or the whole body is not enough.
     const weak = passed.some((r) => parsersFor([r.signingDomain], banks).some((p) => domainIn(fromDomain, p.dkimDomains)));
-    return { ok: false, reason: weak ? "weak_signature" : passed.length ? "not_a_bank" : "dkim_failed", signingDomains, ...base };
+    // What each signature covered, for adding a bank from a captured notice (see ingest.js).
+    const dkim = auth.dkim.results.map((r) => ({
+      domain: r.signingDomain ?? null,
+      result: r.status?.result ?? null,
+      coversTo: /(^|:\s*)to(:|$)/i.test(String(r.signingHeaders?.keys ?? "").replace(/\s/g, "")),
+      wholeBody: !r.canonBodyLengthLimited,
+    }));
+    return { ok: false, reason: weak ? "weak_signature" : passed.length ? "not_a_bank" : "dkim_failed", signingDomains, dkim, ...base };
   }
 
   const to = (mail.to ?? []).map((t) => addr(t.address));

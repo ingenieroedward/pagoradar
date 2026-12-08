@@ -8,7 +8,7 @@ import { deliverDue, makeEvent, queueEvent, RETRY_DELAYS_MS, verifySignature } f
 import { importLegacySources } from "../src/importLegacy.js";
 import { masterKeyFrom } from "../src/security.js";
 import { deliver } from "../worker/src/index.js";
-import { OWNER, bancolombiaEmail, buildEmail, gmailConfirmationEmail, nequiNegociosEmail, resolverFor, yahooVerificationEmail } from "./fixtures.js";
+import { OWNER, bancolombiaEmail, buildEmail, gmailConfirmationEmail, nequiNegociosEmail, resolverFor, sign, yahooVerificationEmail } from "./fixtures.js";
 
 const INGEST_SECRET = "i".repeat(40);
 const API_KEY = "k".repeat(32);
@@ -264,4 +264,24 @@ test("REDIRECT_HOSTS: the old host's panel and docs go to PUBLIC_URL; API, inges
     srv.close();
     s2.close();
   }
+});
+
+test("capturing a new bank's notices: only senders an admin listed keep their text, with what the signature covered", async () => {
+  const notice = (from = "notificacionesbreb@bbva.com", domain = "bbva.com") =>
+    sign(buildEmail({ from, to: OWNER, subject: "Recibiste dinero en tu cuenta a través de Bre-B.", text: "Hola PRUEBA, recibiste $ 12.345 de ANA PRUEBA por Bre-B." }), domain);
+  const last = () => store.inbox.list()[0];
+
+  await rawIngest(await notice());
+  assert.equal(last().reason, "not_a_bank");
+  assert.equal(last().snippet, null, "nothing kept until an admin asks");
+
+  store.settings.set("capture_senders", "bbva.com");
+  await rawIngest(await notice());
+  assert.equal(last().reason, "not_a_bank");
+  assert.match(last().snippet, /d=bbva\.com · pass · cubre To · cuerpo completo/);
+  assert.match(last().snippet, /recibiste \$ 12\.345 de ANA PRUEBA/);
+
+  await rawIngest(await notice("alguien@evil.example", "evil.example"));
+  assert.equal(last().snippet, null, "other senders still aren't kept");
+  store.settings.set("capture_senders", "");
 });

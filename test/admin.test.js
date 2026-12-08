@@ -249,6 +249,21 @@ test("app page: choose the domain of its new accounts; the new-account form uses
   store.domains.remove("cobros.tienda.co");
 });
 
+test("settings: domains to capture for adding a bank; personal mailboxes refused", async () => {
+  const b = await loggedIn();
+  await b.req("/settings");
+  let r = await b.req("/settings", { method: "POST", form: { _csrf: b.csrf(), retentionDays: "180", captureSenders: "gmail.com" } });
+  assert.equal(r.status, 400);
+  r = await b.req("/settings", { method: "POST", form: { _csrf: b.csrf(), retentionDays: "180", captureSenders: "no es dominio" } });
+  assert.equal(r.status, 400);
+  r = await b.req("/settings", { method: "POST", form: { _csrf: b.csrf(), retentionDays: "180", captureSenders: " BBVA.com, notificacionesbreb@bbva.com , lulo.com.co" } });
+  assert.equal(r.location, "/settings?ok=saved");
+  assert.equal(store.settings.get("capture_senders"), "bbva.com,lulo.com.co");
+  assert.match((await b.req("/settings")).text, /value="bbva\.com, lulo\.com\.co"/);
+  await b.req("/settings", { method: "POST", form: { _csrf: b.csrf(), retentionDays: "180", captureSenders: "" } });
+  assert.equal(store.settings.get("capture_senders"), "");
+});
+
 test(".eml checker: CSRF header required, reports what would be read", async () => {
   const b = await loggedIn();
   const r0 = await b.req(`/accounts/${accountId}`);
