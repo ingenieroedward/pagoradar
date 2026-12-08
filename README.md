@@ -432,6 +432,11 @@ en orden de llegada. Pide de nuevo con `since=next` hasta que venga vacío.
 ## Agregar un banco
 
 1. Consigue un aviso real (`.eml`: en Gmail, ⋮ → *Descargar mensaje*).
+   ¿Ya llegan a pagoradar y salen rechazados (*No viene de un banco soportado*)? En **Ajustes →
+   Agregar un banco** pon el dominio del remitente (por ejemplo `bbva.com`): los próximos avisos de
+   ese dominio guardan el texto completo y un resumen de las firmas DKIM (dominio, si cubren el `To`
+   y el cuerpo entero) en **Correos → Ver texto**, por 7 días. Con eso se escribe el lector sin
+   `.eml`. Bórralo de Ajustes cuando termines.
 2. Crea `src/parsers/<banco>.js` con `id`, `name`, `dkimDomains` (los dominios que firman),
    `matches(text)` y `parse(text)` (mira `nequi.js`). Agrégalo en `src/parsers/index.js`.
 3. Prueba con `npm run check-email -- aviso.eml tu@correo` y agrega una prueba en

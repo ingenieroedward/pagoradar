@@ -7,6 +7,7 @@ import { hashPassword, newTotpSecret, randomToken, safeEqual, totpUri, verifyPas
 import { appDefaultDomain, chooseDomain, sendTestEvent } from "../api.js";
 import { ACCESS_LEVELS } from "../store.js";
 import { isEmvQr, withAmount } from "../emvqr.js";
+import { captureDomains } from "../ingest.js";
 import { PASSKEY_ALGS, newChallenge, verifyAssertion, verifyRegistration } from "../webauthn.js";
 import { deliverDue } from "../webhooks.js";
 import { parseAmountCents } from "../amount.js";
@@ -1700,6 +1701,8 @@ function settingsPage(s, { error = null } = {}) {
         ${csrfField(csrf)}
         ${section("Datos", "Los correos rechazados se guardan 7 días; las entregas, 30.", html`
           <label>Días que se guardan los pagos <span class="hint">Entre 30 y 3650.</span><input type="number" name="retentionDays" min="30" max="3650" value="${store.settings.get("retention_days", String(config.retentionDays ?? 180))}"></label>`)}
+        ${section("Agregar un banco", "Si llegan avisos de un banco que pagoradar aún no lee, pon aquí su dominio (ej. bbva.com): sus próximos correos rechazados guardan el texto y los datos de la firma durante 7 días, en Correos. Con eso se escribe su lector. Quítalo cuando ya no haga falta.", html`
+          <label>Capturar correos de estos dominios <span class="hint">Separados por coma. Solo dominios de bancos: el texto completo queda visible en el panel.</span><input type="text" name="captureSenders" value="${captureDomains(store).join(", ")}" placeholder="bbva.com" maxlength="300"></label>`)}
         <div class="form-actions"><button class="btn btn-primary" type="submit">Guardar cambios</button></div>
       </form>
       <div class="card">
@@ -1722,12 +1725,19 @@ function settingsPage(s, { error = null } = {}) {
   });
 }
 
+/** Personal mailboxes: capturing them would keep people's private email. */
+const FREE_MAIL = ["gmail.com", "googlemail.com", "hotmail.com", "outlook.com", "live.com", "yahoo.com", "yahoo.es", "icloud.com", "me.com", "aol.com", "protonmail.com", "proton.me"];
+
 function saveSettings(s) {
   const { store } = s.ctx;
   const days = Number(s.form.retentionDays);
   if (!Number.isInteger(days) || days < 30 || days > 3650) return settingsPage(s, { error: "Los días deben estar entre 30 y 3650." });
+  const capture = String(s.form.captureSenders ?? "").split(",").map((d) => d.trim().toLowerCase().replace(/^.*@/, "")).filter(Boolean);
+  if (capture.some((d) => !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(d))) return settingsPage(s, { error: "Revisa los dominios a capturar: por ejemplo bbva.com, separados por coma." });
+  if (capture.some((d) => FREE_MAIL.includes(d))) return settingsPage(s, { error: "No captures correos personales (gmail.com, hotmail.com…): solo dominios de bancos." });
   store.settings.set("retention_days", days);
-  s.audit("Cambió los ajustes", null, `${days} días`);
+  store.settings.set("capture_senders", [...new Set(capture)].join(","));
+  s.audit("Cambió los ajustes", null, `${days} días${capture.length ? ` · captura ${capture.join(", ")}` : ""}`);
   return redirect(s.res, "/settings?ok=saved");
 }
 

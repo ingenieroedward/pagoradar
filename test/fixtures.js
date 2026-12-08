@@ -11,7 +11,7 @@ export const OWNER = "dueno.prueba@gmail.com";
 export const SELECTOR = "test";
 
 /** DNS for the tests: our key at test._domainkey.<any domain in `domains`>. */
-export function resolverFor(domains = ["notificaciones.nequi.com.co", "an.notificacionesbancolombia.com", "lulobank.com", "amazonses.com", "evil.example", "google.com", "yahoo.com", "yahoo-inc.com"]) {
+export function resolverFor(domains = ["notificaciones.nequi.com.co", "an.notificacionesbancolombia.com", "lulobank.com", "amazonses.com", "evil.example", "google.com", "yahoo.com", "yahoo-inc.com", "bbva.com"]) {
   return async (name, type) => {
     const n = name.toLowerCase();
     if (type === "TXT" && domains.some((d) => n === `${SELECTOR}._domainkey.${d}`)) return [[`v=DKIM1; k=rsa; p=${PUBLIC_B64}`]];

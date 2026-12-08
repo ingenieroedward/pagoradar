@@ -1,11 +1,28 @@
 import { createHash, createHmac } from "node:crypto";
 import { analyzeEmail } from "./analyze.js";
+import { domainIn } from "./parsers/index.js";
 import { matchPayment } from "./charges.js";
 import { safeEqual } from "./security.js";
 import { deliverDue, makeEvent, paymentEvent, queueEvent } from "./webhooks.js";
 
 export const MAX_EMAIL_BYTES = 5 * 1024 * 1024;
 const TOLERANCE_SEC = 300;
+
+/** The domains (Ajustes → "Capturar remitentes") whose rejected emails keep their text, to add a bank from them. */
+export function captureDomains(store) {
+  return String(store.settings.get("capture_senders", "")).split(",").map((d) => d.trim().toLowerCase()).filter(Boolean);
+}
+
+function captureSender(store, from) {
+  const domain = String(from ?? "").split("@")[1] ?? "";
+  return Boolean(domain) && domainIn(domain, captureDomains(store));
+}
+
+function dkimSummary(dkim = []) {
+  if (!dkim.length) return "Firmas DKIM: ninguna";
+  const line = (d) => `d=${d.domain ?? "?"} · ${d.result ?? "?"} · ${d.coversTo ? "cubre To" : "NO cubre To"} · ${d.wholeBody ? "cuerpo completo" : "cuerpo PARCIAL (l=)"}`;
+  return `Firmas DKIM:\n${dkim.map(line).join("\n")}`;
+}
 
 /** What the Worker sends: HMAC-SHA256(INGEST_SECRET, "<timestamp>.<sha256 hex of the raw email>"). */
 export function ingestSignature(secret, timestamp, raw) {
@@ -66,9 +83,12 @@ export async function ingestEmail(store, raw, to, { resolver, publicUrl = null, 
     return { result: "rejected", reason: "account_disabled" };
   }
   if (!result.ok) {
-    // Keep the text only for formats worth fixing (a genuine bank email we couldn't read).
+    // Keep the text only for formats worth fixing (a genuine bank email we couldn't read), or from a sender an admin
+    // asked to capture to add a new bank (Ajustes): with what its signatures covered, which the new parser depends on.
     const keepText = result.reason === "unrecognized" || result.reason === "not_approved";
-    store.inbox.add({ appId: app.id, accountId: account.id, reason: result.reason, from: result.from, subject: result.subject, snippet: keepText ? result.text : null });
+    const captured = !keepText && captureSender(store, result.from);
+    const snippet = keepText ? result.text : captured ? `${dkimSummary(result.dkim)}\n\n${result.text}` : null;
+    store.inbox.add({ appId: app.id, accountId: account.id, reason: result.reason, from: result.from, subject: result.subject, snippet });
     log(`[${account.id}] correo rechazado (${result.reason}) de ${result.from || "?"}`);
     return { result: "rejected", reason: result.reason };
   }
