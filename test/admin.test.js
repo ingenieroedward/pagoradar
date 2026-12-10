@@ -27,7 +27,9 @@ const listen = (srv) => new Promise((r) => srv.listen(0, "127.0.0.1", () => r(`h
 before(async () => {
   store = openStore(":memory:", { masterKey });
   const config = { ingestSecret: INGEST_SECRET, masterKey, publicUrl: null, legacySources: [], retentionDays: 180 };
-  server = createServer(createApp({ store, config, resolver: resolverFor(), log: () => {}, get setupToken() { return ctx.setupToken; } }));
+  // No real DNS in tests: *.example.com is public, interno.example.com is on the private network.
+  const lookup = async (host) => [{ address: host.startsWith("interno.") ? "10.0.0.5" : "93.184.216.34", family: 4 }];
+  server = createServer(createApp({ store, config, resolver: resolverFor(), lookup, log: () => {}, get setupToken() { return ctx.setupToken; } }));
   base = await listen(server);
 });
 after(() => {
@@ -865,6 +867,21 @@ test("clients who may create apps: only theirs, up to their limit; the admin sti
   assert.equal(store.access.forAdmin(person.id)[mine.id], "manage", "they manage what they create");
   assert.equal((await c.req(`/apps/${mine.id}`)).status, 200);
   assert.equal((await c.req(`/apps/${secret.id}`)).status, 404, "still nothing else");
+
+  // A client's webhook may only reach the public internet; the admin's may be internal.
+  await c.req(`/apps/${mine.id}`);
+  for (const url of ["http://127.0.0.1:3000/x", "http://localhost/x", "http://169.254.169.254/latest", "http://[::1]/x", "https://interno.example.com/hook"]) {
+    r = await c.req(`/apps/${mine.id}`, { method: "POST", form: { _csrf: c.csrf(), name: "Mi tienda", webhookUrl: url } });
+    assert.equal(r.status, 400, url);
+    assert.match(r.text, /red privada/);
+  }
+  r = await c.req(`/apps/${mine.id}`, { method: "POST", form: { _csrf: c.csrf(), name: "Mi tienda", webhookUrl: "https://mitienda.example.com/hook" } });
+  assert.equal(r.location, `/apps/${mine.id}?ok=saved`);
+  assert.equal(store.apps.get(mine.id).webhookPublicOnly, true);
+  await b.req(`/apps/${mine.id}`);
+  r = await b.req(`/apps/${mine.id}`, { method: "POST", form: { _csrf: b.csrf(), name: "Mi tienda", webhookUrl: "http://interno.example.com/hook", active: "1" } });
+  assert.equal(r.location, `/apps/${mine.id}?ok=saved`, "an admin may point it at an internal service");
+  assert.equal(store.apps.get(mine.id).webhookPublicOnly, false);
 
   // Limit reached: the assigned app doesn't count, only the one they created.
   r = await c.req("/apps");

@@ -8,6 +8,7 @@ import { appDefaultDomain, chooseDomain, sendTestEvent } from "../api.js";
 import { ACCESS_LEVELS } from "../store.js";
 import { isEmvQr, withAmount } from "../emvqr.js";
 import { captureDomains } from "../ingest.js";
+import { isPublicUrl } from "../netguard.js";
 import { PASSKEY_ALGS, newChallenge, verifyAssertion, verifyRegistration } from "../webauthn.js";
 import { deliverDue } from "../webhooks.js";
 import { parseAmountCents } from "../amount.js";
@@ -830,14 +831,18 @@ function appsPage(s, error = null) {
   });
 }
 
-function createApp(s) {
+const PRIVATE_WEBHOOK = "Esa URL del webhook apunta a una red privada o a este servidor. Usa una dirección pública (https://tu-app.com/…).";
+
+async function createApp(s) {
   const name = String(s.form.name ?? "").trim();
   const webhookUrl = String(s.form.webhookUrl ?? "").trim() || null;
   if (!name || name.length > 60) return appsPage(s, "Escribe un nombre (máximo 60 caracteres).");
   if (webhookUrl && !validUrl(webhookUrl)) return appsPage(s, "La URL del webhook no es válida.");
   const { store } = s.ctx;
   if (!s.scope.all && !s.scope.appsLeft) return appsPage(s, "Llegaste a tu límite de apps. Pídele al administrador que lo amplíe.");
-  const app = store.apps.create({ name, webhookUrl, createdBy: s.admin.id });
+  if (webhookUrl && !s.scope.all && !(await isPublicUrl(webhookUrl, { lookup: s.ctx.lookup }))) return appsPage(s, PRIVATE_WEBHOOK);
+  // Checked again on every delivery: the name could point somewhere else later.
+  const app = store.apps.create({ name, webhookUrl, createdBy: s.admin.id, webhookPublicOnly: !s.scope.all });
   // A client manages what they create; nobody else (but admins) sees it.
   if (!s.scope.all) store.access.set(s.admin.id, app.id, "manage");
   s.audit("Creó la app", app.id, name);
@@ -927,7 +932,7 @@ function appPage(s, id, { error = null, newKey = null, secretShown = null } = {}
   });
 }
 
-function updateApp(s, id) {
+async function updateApp(s, id) {
   const { store } = s.ctx;
   const app = store.apps.get(id);
   if (!app || !s.scope.can(id, "manage")) return notFound(s, "App no encontrada.");
@@ -937,7 +942,10 @@ function updateApp(s, id) {
   const webhookUrl = String(s.form.webhookUrl ?? "").trim() || null;
   if (!name || name.length > 60) return appPage(s, id, { error: "Escribe un nombre (máximo 60 caracteres)." });
   if (webhookUrl && !validUrl(webhookUrl)) return appPage(s, id, { error: "La URL del webhook no es válida." });
-  store.apps.update(id, { name, webhookUrl, active });
+  // A URL a client chose may only reach the public internet; one an admin chose may be internal (their own services).
+  const urlChanged = webhookUrl !== app.webhookUrl;
+  if (urlChanged && webhookUrl && !s.scope.all && !(await isPublicUrl(webhookUrl, { lookup: s.ctx.lookup }))) return appPage(s, id, { error: PRIVATE_WEBHOOK });
+  store.apps.update(id, { name, webhookUrl, active, ...(urlChanged ? { webhookPublicOnly: !s.scope.all } : {}) });
   s.audit("Editó la app", id, `${name} · webhook ${webhookUrl ?? "(ninguno)"} · ${active ? "activa" : "inactiva"}`);
   return redirect(s.res, `/apps/${id}?ok=saved`);
 }

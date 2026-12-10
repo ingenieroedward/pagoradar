@@ -156,6 +156,14 @@ cliente crea apps desde **Apps**, queda con **Gestionar** en cada una y nadie m�
 cuenta solo las apps que él crea, no las que le asignes, así que puedes seguir dándole apps existentes y subirle el
 límite cuando lo necesite. Si desmarcas la casilla, ya no crea más, pero conserva las suyas.
 
+**Webhooks de clientes:** cuando un cliente pone o cambia la URL del webhook, debe ser una dirección pública
+(nada de `localhost`, IPs privadas ni nombres que apunten a ellas) y se vuelve a revisar en cada envío, para que
+nadie use pagoradar para tocar la red interna del servidor. Las URLs que pone un administrador pueden ser internas
+(por ejemplo otro servicio del mismo Dokploy).
+
+**Dominios y clientes:** un dominio marcado "Todas las apps" también sirve para las apps que creen los clientes.
+Si un dominio es de un cliente tuyo (su Cloudflare), en **Dominios** limítalo a sus apps.
+
 **App instalable (PWA):** en el celular, abre el panel y elige "Agregar a la pantalla de inicio" (Android:
 ⋮ → Instalar app; iPhone: Compartir → Agregar a inicio). Abre a pantalla completa con su ícono y accesos
 directos a Pagos, Cobros y Cuentas. El service worker solo guarda estilos e íconos; las páginas con pagos

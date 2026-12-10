@@ -347,6 +347,7 @@ Content-Type: application/json</code></pre>
 <section id="webhooks">
   <h2>Recibir eventos</h2>
   <p>pagoradar hace <code>POST</code> a la URL del webhook de la app con un JSON como este:</p>
+  <p class="note">Si entras al panel como <b>cliente</b> (no administrador), la URL del webhook debe ser una dirección pública de internet: no se aceptan <code>localhost</code>, IPs privadas (<code>10.x</code>, <code>192.168.x</code>…) ni nombres que apunten a ellas, y se revisa de nuevo en cada envío. Para probar en local usa un túnel (por ejemplo Cloudflare Tunnel o ngrok).</p>
 <pre><code>{
   "id": "evt_charge_paid_q8m2x7k4p9t3w6z5n2b8c4v7",
   "type": "charge.paid",
@@ -582,7 +583,8 @@ function matches(payment, expected) {
     <li>Guarda la API key y el secreto del webhook en variables de entorno del servidor, nunca en el navegador ni en el repositorio.</li>
     <li>Verifica siempre <code>Pagoradar-Signature</code> con el cuerpo crudo.</li>
     <li>Si una key se filtra, revócala en el panel y crea otra; el secreto del webhook se puede cambiar (tu app dejará de aceptar eventos hasta que pongas el nuevo).</li>
-    <li>Una app nunca ve las cuentas, pagos ni cobros de otra.</li>
+    <li>Una app nunca ve las cuentas, pagos ni cobros de otra, y un cliente del panel solo ve las apps que creó o que le asignaron.</li>
+    <li>El webhook de una app de un cliente solo puede apuntar a direcciones públicas: pagoradar nunca lo usa para llegar a su propia red interna.</li>
   </ul>
 </section>
 
