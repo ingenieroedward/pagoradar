@@ -148,8 +148,21 @@ administrador le quita sus passkeys desde **Permisos**.
 **enlace de invitación** para enviarle (sirve una vez, vence en 7 días y se puede generar otro). Luego, en
 **Permisos**, elige para cada app **Ver** (pagos, cobros, cuentas, CSV) o **Gestionar** (además crear y
 editar cuentas, URL del webhook, secreto, API keys, crear y cancelar cobros y asociar pagos). Un cliente solo ve sus
-apps; no ve Ajustes, dominios, otras personas ni el registro de cambios, y no puede crear apps ni apagar la
-suya (eso lo haces tú). Elige su contraseña con el enlace y configura su código de 2 pasos, como un administrador.
+apps; no ve Ajustes, dominios, otras personas ni el registro de cambios, y no puede apagar sus apps (eso lo haces
+tú). Elige su contraseña con el enlace y configura su código de 2 pasos, como un administrador.
+
+**Clientes que crean sus apps:** en **Permisos** marca **Puede crear apps** y pon un límite (5 por defecto). El
+cliente crea apps desde **Apps**, queda con **Gestionar** en cada una y nadie más las ve (solo tú). El límite
+cuenta solo las apps que él crea, no las que le asignes, así que puedes seguir dándole apps existentes y subirle el
+límite cuando lo necesite. Si desmarcas la casilla, ya no crea más, pero conserva las suyas.
+
+**Webhooks de clientes:** cuando un cliente pone o cambia la URL del webhook, debe ser una dirección pública
+(nada de `localhost`, IPs privadas ni nombres que apunten a ellas) y se vuelve a revisar en cada envío, para que
+nadie use pagoradar para tocar la red interna del servidor. Las URLs que pone un administrador pueden ser internas
+(por ejemplo otro servicio del mismo Dokploy).
+
+**Dominios y clientes:** un dominio marcado "Todas las apps" también sirve para las apps que creen los clientes.
+Si un dominio es de un cliente tuyo (su Cloudflare), en **Dominios** limítalo a sus apps.
 
 **App instalable (PWA):** en el celular, abre el panel y elige "Agregar a la pantalla de inicio" (Android:
 ⋮ → Instalar app; iPhone: Compartir → Agregar a inicio). Abre a pantalla completa con su ícono y accesos

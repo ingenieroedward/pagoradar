@@ -234,6 +234,14 @@ const V9 = `
 ALTER TABLE apps ADD COLUMN default_domain TEXT;
 `;
 
+// A client may create up to app_limit apps of their own (0 = can't create any); apps remember who created them.
+// webhook_public_only: the webhook URL was set by a client, so it may only reach public addresses (see netguard.js).
+const V10 = `
+ALTER TABLE admins ADD COLUMN app_limit INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE apps ADD COLUMN created_by TEXT;
+ALTER TABLE apps ADD COLUMN webhook_public_only INTEGER NOT NULL DEFAULT 0;
+`;
+
 const INVITE_DAYS = 7;
 
 export const ROLES = ["admin", "client"];
@@ -259,7 +267,7 @@ export function openStore(path, { masterKey } = {}) {
   db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
   db.exec(V1);
   const version = db.prepare("PRAGMA user_version").get().user_version;
-  for (const [v, sql] of [[2, V2], [3, V3], [4, V4], [5, V5], [6, V6], [7, V7], [8, V8], [9, V9]]) {
+  for (const [v, sql] of [[2, V2], [3, V3], [4, V4], [5, V5], [6, V6], [7, V7], [8, V8], [9, V9], [10, V10]]) {
     if (version >= v) continue;
     db.exec("BEGIN");
     try {
@@ -343,30 +351,35 @@ export function openStore(path, { masterKey } = {}) {
   };
 
   // ---------- apps (the projects that receive payments: Ibirifas, another SaaS…)
-  const toApp = (r) => r && { id: r.id, name: r.name, webhookUrl: r.webhook_url, active: r.active === 1, defaultDomain: r.default_domain ?? null, createdAt: r.created_at };
+  const toApp = (r) => r && { id: r.id, name: r.name, webhookUrl: r.webhook_url, active: r.active === 1, defaultDomain: r.default_domain ?? null, createdBy: r.created_by ?? null, webhookPublicOnly: r.webhook_public_only === 1, createdAt: r.created_at };
   const apps = {
     list: () => all("SELECT * FROM apps ORDER BY created_at").map(toApp),
     get: (id) => toApp(one("SELECT * FROM apps WHERE id = ?", id)),
-    create({ id, name, webhookUrl = null, webhookSecret = null }) {
+    create({ id, name, webhookUrl = null, webhookSecret = null, createdBy = null, webhookPublicOnly = false }) {
       const appId = id ?? `app_${randomCode(10)}`;
       run(
-        "INSERT INTO apps (id, name, webhook_url, webhook_secret_enc, created_at) VALUES (?,?,?,?,?)",
+        "INSERT INTO apps (id, name, webhook_url, webhook_secret_enc, created_by, webhook_public_only, created_at) VALUES (?,?,?,?,?,?,?)",
         appId,
         name,
         webhookUrl,
         encrypt(masterKey, webhookSecret ?? `whsec_${randomToken(24)}`),
+        createdBy,
+        webhookPublicOnly ? 1 : 0,
         now(),
       );
       return apps.get(appId);
     },
-    update(id, { name, webhookUrl, active }) {
+    /** How many apps this person created: what counts against their limit. */
+    countCreatedBy: (adminId) => one("SELECT COUNT(*) AS n FROM apps WHERE created_by = ?", adminId).n,
+    update(id, { name, webhookUrl, active, webhookPublicOnly }) {
       const cur = one("SELECT * FROM apps WHERE id = ?", id);
       if (!cur) return null;
       run(
-        "UPDATE apps SET name = ?, webhook_url = ?, active = ? WHERE id = ?",
+        "UPDATE apps SET name = ?, webhook_url = ?, active = ?, webhook_public_only = ? WHERE id = ?",
         name ?? cur.name,
         webhookUrl === undefined ? cur.webhook_url : webhookUrl,
         active === undefined ? cur.active : active ? 1 : 0,
+        webhookPublicOnly === undefined ? cur.webhook_public_only : webhookPublicOnly ? 1 : 0,
         id,
       );
       return apps.get(id);
@@ -811,6 +824,7 @@ export function openStore(path, { masterKey } = {}) {
       email: r.email,
       name: r.name,
       role: r.role ?? "admin",
+      appLimit: r.app_limit ?? 0,
       invitePending: Boolean(r.invite_hash),
       inviteExpiresAt: r.invite_expires_at,
       passwordHash: r.password_hash,
@@ -856,6 +870,8 @@ export function openStore(path, { masterKey } = {}) {
       if (role === "admin") run("DELETE FROM admin_apps WHERE admin_id = ?", id);
       return run("UPDATE admins SET role = ? WHERE id = ?", role, id).changes === 1;
     },
+    /** How many apps a client may create (0 = none). */
+    setAppLimit: (id, limit) => run("UPDATE admins SET app_limit = ? WHERE id = ?", Math.max(0, Math.trunc(Number(limit) || 0)), id),
     remove(id) {
       run("DELETE FROM sessions WHERE admin_id = ?", id);
       run("DELETE FROM admin_apps WHERE admin_id = ?", id);

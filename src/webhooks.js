@@ -1,3 +1,4 @@
+import { isPublicUrl } from "./netguard.js";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 /** Waits after each failed attempt: 30 s, 2 min, 10 min, 30 min, 1 h, 3 h, 6 h, 12 h, 24 h — then it gives up. */
@@ -44,7 +45,7 @@ export function queueEvent(store, app, event) {
  * Sends what is due, to the app's current webhook URL (so fixing a wrong URL and retrying works) and signed with
  * its current secret. Returns how many were attempted. `fetchImpl` is for tests.
  */
-export async function deliverDue(store, { fetchImpl = fetch, now = Date.now(), log = () => {} } = {}) {
+export async function deliverDue(store, { fetchImpl = fetch, now = Date.now(), log = () => {}, lookup } = {}) {
   const due = store.deliveries.claimDue(new Date(now).toISOString());
   await Promise.all(
     due.map(async (d) => {
@@ -61,6 +62,11 @@ export async function deliverDue(store, { fetchImpl = fetch, now = Date.now(), l
           return app.webhookUrl;
         }
       })();
+      if (app.webhookPublicOnly && !(await isPublicUrl(app.webhookUrl, { lookup }))) {
+        store.deliveries.markFailedAttempt(d.id, null, "La URL apunta a una red privada: solo se permiten direcciones públicas", nextAt);
+        log(`webhook ${d.event_id} -> ${host}: bloqueado (red privada)`);
+        return;
+      }
       try {
         const res = await fetchImpl(app.webhookUrl, {
           method: "POST",
