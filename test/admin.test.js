@@ -827,3 +827,73 @@ test("lost password: the server's reset-access command prints a one-use link; th
   assert.equal((await login("clave-olvidada-1")).status, 400, "the old password no longer works");
   assert.equal((await login("clave-nueva-123")).location, "/login/2fa");
 });
+
+test("clients who may create apps: only theirs, up to their limit; the admin still assigns existing apps and raises the limit", async () => {
+  // Earlier tests end the shared admin session: a fresh one, straight from the store.
+  const b = browser();
+  b.jar.set("pr_s", store.sessions.create(store.admins.byEmail("admin@example.com").id, "full", "127.0.0.1"));
+  const { hashPassword } = await import("../src/security.js");
+  const existing = store.apps.create({ name: "Ya creada" });
+  const secret = store.apps.create({ name: "Secreta del admin" });
+  const person = store.admins.create({ email: "crea-apps@example.com", passwordHash: await hashPassword("clave-larga-123"), role: "client" });
+  store.admins.setTotp(person.id, "JBSWY3DPEHPK3PXP", 1);
+  const c = browser();
+  c.jar.set("pr_s", store.sessions.create(person.id, "full", "127.0.0.1"));
+
+  // Not allowed yet: no form, and posting is refused.
+  await c.req("/apps");
+  assert.doesNotMatch((await c.req("/apps")).text, /Nueva app/);
+  assert.equal((await c.req("/apps", { method: "POST", form: { _csrf: c.csrf(), name: "Intento" } })).status, 404);
+
+  // The admin allows 1 app and assigns an existing one, in the same form.
+  await b.req(`/settings/admins/${person.id}`);
+  let r = await b.req(`/settings/admins/${person.id}`, { method: "POST", form: { _csrf: b.csrf(), role: "client", canCreateApps: "1", appLimit: "0", [`access_${existing.id}`]: "view" } });
+  assert.equal(r.status, 400, "a limit below 1 is refused");
+  r = await b.req(`/settings/admins/${person.id}`, { method: "POST", form: { _csrf: b.csrf(), role: "client", canCreateApps: "1", appLimit: "1", [`access_${existing.id}`]: "view" } });
+  assert.equal(r.location, `/settings/admins/${person.id}?ok=saved`);
+  assert.equal(store.admins.get(person.id).appLimit, 1);
+  assert.match((await b.req(`/settings/admins/${person.id}`)).text, /name="canCreateApps" value="1" checked/);
+
+  r = await c.req("/apps");
+  assert.match(r.text, /Nueva app/);
+  assert.match(r.text, /Ya creada/, "the app the admin assigned");
+  assert.doesNotMatch(r.text, /Secreta del admin/);
+  r = await c.req("/apps", { method: "POST", form: { _csrf: c.csrf(), name: "Mi tienda" } });
+  const mine = store.apps.list().find((a) => a.name === "Mi tienda");
+  assert.equal(r.location, `/apps/${mine.id}?ok=created`);
+  assert.equal(mine.createdBy, person.id);
+  assert.equal(store.access.forAdmin(person.id)[mine.id], "manage", "they manage what they create");
+  assert.equal((await c.req(`/apps/${mine.id}`)).status, 200);
+  assert.equal((await c.req(`/apps/${secret.id}`)).status, 404, "still nothing else");
+
+  // Limit reached: the assigned app doesn't count, only the one they created.
+  r = await c.req("/apps");
+  assert.doesNotMatch(r.text, /<h2>Nueva app/);
+  assert.match(r.text, /tu límite/);
+  assert.equal((await c.req("/apps", { method: "POST", form: { _csrf: c.csrf(), name: "Otra" } })).status, 400);
+
+  // Another client never sees it; the admin does.
+  const other = store.admins.create({ email: "otro-cliente@example.com", passwordHash: await hashPassword("clave-larga-123"), role: "client" });
+  store.admins.setTotp(other.id, "JBSWY3DPEHPK3PXP", 1);
+  const o = browser();
+  o.jar.set("pr_s", store.sessions.create(other.id, "full", "127.0.0.1"));
+  assert.doesNotMatch((await o.req("/apps")).text, /Mi tienda/);
+  assert.equal((await o.req(`/apps/${mine.id}`)).status, 404);
+  assert.match((await b.req("/apps")).text, /Mi tienda/);
+
+  // The admin raises the limit, keeping their own app and adding another existing one.
+  await b.req(`/settings/admins/${person.id}`);
+  r = await b.req(`/settings/admins/${person.id}`, { method: "POST", form: { _csrf: b.csrf(), role: "client", canCreateApps: "1", appLimit: "3", [`access_${existing.id}`]: "manage", [`access_${secret.id}`]: "view", [`access_${mine.id}`]: "manage" } });
+  assert.equal(r.location, `/settings/admins/${person.id}?ok=saved`);
+  assert.deepEqual(store.access.forAdmin(person.id), { [existing.id]: "manage", [secret.id]: "view", [mine.id]: "manage" });
+  r = await c.req("/apps");
+  assert.match(r.text, /Puedes crear 2 apps más/);
+  assert.match(r.text, /Secreta del admin/, "now assigned");
+  assert.match((await b.req("/settings")).text, /crea apps \(1 de 3\)/);
+
+  // Taking the permission away: no more creating, their app stays theirs.
+  await b.req(`/settings/admins/${person.id}`, { method: "POST", form: { _csrf: b.csrf(), role: "client", appLimit: "3", [`access_${mine.id}`]: "manage" } });
+  assert.equal(store.admins.get(person.id).appLimit, 0);
+  assert.equal((await c.req("/apps", { method: "POST", form: { _csrf: c.csrf(), name: "Otra" } })).status, 404);
+  assert.equal((await c.req(`/apps/${mine.id}`)).status, 200);
+});

@@ -109,14 +109,20 @@ const DOMAIN_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])
  * each with "view" (pages, payments, charges, CSV) or "manage" (also accounts, webhook, API keys, charges).
  */
 function scopeFor(store, admin) {
-  if (admin.role !== "client") return { all: true, appIds: undefined, can: () => true };
+  if (admin.role !== "client") return { all: true, appIds: undefined, can: () => true, appsLeft: Infinity };
   const grants = store.access.forAdmin(admin.id);
   return {
     all: false,
     appIds: Object.keys(grants),
     can: (appId, level = "view") => (level === "manage" ? grants[appId] === "manage" : Boolean(grants[appId])),
+    // A client the admin let create apps: how many more (their own count, not the apps they were given).
+    appLimit: admin.appLimit,
+    appsLeft: Math.max(0, admin.appLimit - store.apps.countCreatedBy(admin.id)),
   };
 }
+
+/** Default limit offered when an admin lets a client create apps. */
+const DEFAULT_APP_LIMIT = 5;
 
 const visibleApps = (s) => s.ctx.store.apps.list().filter((a) => s.scope.can(a.id));
 const manageableApps = (s) => s.ctx.store.apps.list().filter((a) => s.scope.can(a.id, "manage"));
@@ -210,7 +216,8 @@ export async function handleAdmin(req, res, url, ctx) {
   if (admin.mustChangePassword && path !== "/me" && path !== "/me/password" && path !== "/logout") return redirect(res, "/me?first=1");
 
   // Pagoradar-wide settings, people, domains and the audit log are for admins only.
-  const adminOnly = /^\/(settings|domains|audit)(\/|$)/.test(path) || (path === "/apps" && method === "POST");
+  // Creating apps: admins, and clients the admin allowed (createApp checks their limit).
+  const adminOnly = /^\/(settings|domains|audit)(\/|$)/.test(path) || (path === "/apps" && method === "POST" && !s.scope.all && !s.scope.appLimit);
   if (adminOnly && !s.scope.all) return notFound(s);
 
   if (path === "/logout" && method === "POST") {
@@ -807,8 +814,12 @@ function appsPage(s, error = null) {
               <div class="tile-foot"><span>${accounts.length} ${accounts.length === 1 ? "cuenta" : "cuentas"}</span><span>${keys} API ${keys === 1 ? "key" : "keys"}</span>${failed ? badge(failed === 1 ? "1 entrega fallida" : `${failed} entregas fallidas`, "bad") : ""}</div>
             </a>`;
           })}</div>`}
-      ${s.scope.all ? html`<div class="card">
+      ${!s.scope.all && s.scope.appLimit && !s.scope.appsLeft
+        ? html`<div class="card"><p class="muted small">Ya creaste ${s.scope.appLimit} ${s.scope.appLimit === 1 ? "app, tu límite" : "apps, tu límite"}. Si necesitas más, pídele al administrador que lo amplíe.</p></div>`
+        : ""}
+      ${s.scope.all || s.scope.appsLeft ? html`<div class="card">
         <h2>Nueva app</h2>
+        ${s.scope.all ? "" : html`<p class="muted small">Puedes crear ${s.scope.appsLeft} ${s.scope.appsLeft === 1 ? "app más" : "apps más"}. Solo tú y los administradores la verán.</p>`}
         <form method="post" action="/apps" class="inline-form">
           ${csrfField(csrf)}
           <label>Nombre <input type="text" name="name" required maxlength="60" placeholder="Ej. Tienda online"></label>
@@ -824,7 +835,11 @@ function createApp(s) {
   const webhookUrl = String(s.form.webhookUrl ?? "").trim() || null;
   if (!name || name.length > 60) return appsPage(s, "Escribe un nombre (máximo 60 caracteres).");
   if (webhookUrl && !validUrl(webhookUrl)) return appsPage(s, "La URL del webhook no es válida.");
-  const app = s.ctx.store.apps.create({ name, webhookUrl });
+  const { store } = s.ctx;
+  if (!s.scope.all && !s.scope.appsLeft) return appsPage(s, "Llegaste a tu límite de apps. Pídele al administrador que lo amplíe.");
+  const app = store.apps.create({ name, webhookUrl, createdBy: s.admin.id });
+  // A client manages what they create; nobody else (but admins) sees it.
+  if (!s.scope.all) store.access.set(s.admin.id, app.id, "manage");
   s.audit("Creó la app", app.id, name);
   return redirect(s.res, `/apps/${app.id}?ok=created`);
 }
@@ -1669,7 +1684,8 @@ const ACCESS_LABEL = { view: "ve", manage: "gestiona" };
 function personAccess(store, person, appName) {
   if (person.role !== "client") return ROLE_LABEL.admin;
   const grants = Object.entries(store.access.forAdmin(person.id)).filter(([id]) => appName[id]);
-  return `Cliente · ${grants.length ? grants.map(([id, level]) => `${appName[id]} (${ACCESS_LABEL[level]})`).join(", ") : "sin apps"}`;
+  const creates = person.appLimit ? ` · crea apps (${store.apps.countCreatedBy(person.id)} de ${person.appLimit})` : "";
+  return `Cliente · ${grants.length ? grants.map(([id, level]) => `${appName[id]} (${ACCESS_LABEL[level]})`).join(", ") : "sin apps"}${creates}`;
 }
 
 function settingsPage(s, { error = null } = {}) {
@@ -1785,7 +1801,10 @@ function personPage(s, id, { error = null, inviteToken = null } = {}) {
               <option value="">Sin acceso</option>
               ${ACCESS_LEVELS.map((level) => html`<option value="${level}"${grants[a.id] === level ? raw(" selected") : ""}>${level === "view" ? "Ver" : "Gestionar"}</option>`)}
             </select></label>`)}`
-          : html`<p class="muted small">Aún no hay apps.</p>`)}</div>
+          : html`<p class="muted small">Aún no hay apps.</p>`)}
+        ${section("Crear apps", `Si lo permites, crea sus propias apps y solo las ve él (y los administradores). Ya creó ${store.apps.countCreatedBy(id)}.`, html`
+          <div class="checks"><label><input type="checkbox" name="canCreateApps" value="1"${person.appLimit ? raw(" checked") : ""}> Puede crear apps</label></div>
+          <label>Límite de apps que puede crear <span class="hint">Cuentan solo las que él crea, no las que le asignes. Súbelo cuando lo necesite.</span><input type="number" name="appLimit" min="1" max="1000" value="${person.appLimit || DEFAULT_APP_LIMIT}"></label>`)}</div>
         <div class="form-actions"><button class="btn btn-primary" type="submit">Guardar permisos</button></div>
       </form>
       ${!self && passkeyCount
@@ -1803,12 +1822,17 @@ function savePerson(s, id) {
   const person = store.admins.get(id);
   if (!person) return notFound(s);
   const role = id === s.admin.id ? person.role : s.form.role === "admin" ? "admin" : "client";
+  const limit = Number(s.form.appLimit);
+  if (role === "client" && s.form.canCreateApps && (!Number.isInteger(limit) || limit < 1 || limit > 1000)) return personPage(s, id, { error: "El límite de apps debe estar entre 1 y 1000." });
   store.admins.setRole(id, role);
   if (role === "client") {
     for (const app of store.apps.list()) {
       const level = s.form[`access_${app.id}`];
       store.access.set(id, app.id, ACCESS_LEVELS.includes(level) ? level : null);
     }
+    store.admins.setAppLimit(id, s.form.canCreateApps ? limit : 0);
+  } else {
+    store.admins.setAppLimit(id, 0);
   }
   s.audit("Cambió los permisos", person.email, personAccess(store, store.admins.get(id), Object.fromEntries(store.apps.list().map((a) => [a.id, a.name]))));
   return redirect(s.res, `/settings/admins/${id}?ok=saved`);
