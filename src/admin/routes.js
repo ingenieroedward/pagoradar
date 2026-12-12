@@ -40,6 +40,9 @@ const MIN_PASSWORD = 10;
 const STATIC = {
   "/static/admin.css": { type: "text/css; charset=utf-8", file: new URL("../../public/admin.css", import.meta.url) },
   "/static/admin.js": { type: "text/javascript; charset=utf-8", file: new URL("../../public/admin.js", import.meta.url) },
+  // QR reader for browsers without BarcodeDetector (Windows, Firefox, Safari on a computer); loaded only when needed.
+  // The version is in the name, so it never needs cache busting.
+  "/static/jsqr-1.4.0.js": { type: "text/javascript; charset=utf-8", file: new URL("../../public/vendor/jsqr-1.4.0.js", import.meta.url) },
   "/manifest.webmanifest": { type: "application/manifest+json; charset=utf-8", file: new URL("../../public/manifest.webmanifest", import.meta.url) },
   "/sw.js": { type: "text/javascript; charset=utf-8", file: new URL("../../public/sw.js", import.meta.url), cache: "no-cache" },
   // The Cloudflare Email Worker, for whoever sets up a domain in their own Cloudflare account (it holds no secrets).
@@ -1221,7 +1224,7 @@ function accountPage(s, id, { error = null } = {}) {
         <form method="post" action="/accounts/${id}/qr/settings" class="card">
           ${csrfField(csrf)}
           ${section("QR con el valor", "Pagoradar genera un QR que ya trae el valor, para que el cliente no lo escriba. Funcionó en Nu, Nequi y Daviplata; Bancolombia aún no se ha probado. Quien no pueda escanearlo paga con la llave, que siempre sigue en la página.", html`
-            <label>Texto del QR <span class="hint">${qr?.payload ? "Leído o pegado antes." : "Se lee solo al subir la imagen si tu navegador puede; si no, escanéalo con un lector de QR y pégalo aquí."}</span><textarea name="payload" rows="3" spellcheck="false">${qr?.payload ?? ""}</textarea></label>
+            <label>Texto del QR <span class="hint">${qr?.payload ? "Leído o pegado antes." : "Se lee solo al subir la imagen. Si no se pudo (foto borrosa o recortada), sube una captura más nítida o escanéalo con un lector de QR y pégalo aquí."}</span><textarea name="payload" rows="3" spellcheck="false">${qr?.payload ?? ""}</textarea></label>
             ${qr?.payload ? (qrKnown ? html`<p>${badge("Formato de pagos reconocido", "ok")}</p>` : html`<p>${badge("Formato no reconocido", "warn")}</p>`) : ""}
             <label>Mostrar a los clientes <select name="amountFormat">${QR_AMOUNT_FORMATS.map(([v, l]) => html`<option value="${v}"${v === (qr?.payload ? (qr.amountFormat ?? "") : "keep") ? raw(" selected") : ""}>${l}</option>`)}</select></label>`)}
           <div class="form-actions"><button class="btn" type="submit">Guardar</button></div>

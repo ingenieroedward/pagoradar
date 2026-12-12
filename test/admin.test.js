@@ -914,3 +914,12 @@ test("clients who may create apps: only theirs, up to their limit; the admin sti
   assert.equal((await c.req("/apps", { method: "POST", form: { _csrf: c.csrf(), name: "Otra" } })).status, 404);
   assert.equal((await c.req(`/apps/${mine.id}`)).status, 200);
 });
+
+test("the QR reader for browsers without BarcodeDetector is served from here (the CSP allows only this origin)", async () => {
+  const r = await fetch(`${base}/static/jsqr-1.4.0.js`);
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get("content-type"), /javascript/);
+  const js = await r.text();
+  assert.match(js, /Apache License 2\.0/);
+  assert.match(js, /jsQR/);
+});

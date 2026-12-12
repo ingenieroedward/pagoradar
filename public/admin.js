@@ -94,6 +94,36 @@ if (filterForm) {
   if (pop) document.addEventListener("click", (e) => { if (pop.open && !pop.contains(e.target)) pop.open = false; });
 }
 
+// The text inside a QR image: the browser's own reader where there is one (Chrome on Android and Mac), else jsQR,
+// fetched only now. Bank QRs are dense and carry a logo in the middle, so both colors and a large enough size are tried.
+const loadJsQr = () =>
+  window.jsQR
+    ? Promise.resolve(window.jsQR)
+    : new Promise((ok, fail) => {
+        const script = Object.assign(document.createElement("script"), { src: "/static/jsqr-1.4.0.js" });
+        script.onload = () => ok(window.jsQR);
+        script.onerror = fail;
+        document.head.append(script);
+      });
+async function readQr(file) {
+  const bitmap = await createImageBitmap(file);
+  if ("BarcodeDetector" in window) {
+    try {
+      const [found] = await new BarcodeDetector({ formats: ["qr_code"] }).detect(bitmap);
+      if (found?.rawValue) return found.rawValue;
+    } catch {}
+  }
+  const jsQR = await loadJsQr();
+  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+  const w = Math.round(bitmap.width * scale);
+  const h = Math.round(bitmap.height * scale);
+  const ctx = Object.assign(document.createElement("canvas"), { width: w, height: h }).getContext("2d", { willReadFrequently: true });
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(bitmap, 0, 0, w, h);
+  return jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: "attemptBoth" })?.data ?? "";
+}
+
 // The account's Bre-B QR: sends the image as it is, with the text inside it when this browser can read it.
 const qrBox = document.querySelector("[data-qr-upload]");
 if (qrBox) {
@@ -105,10 +135,7 @@ if (qrBox) {
     error.hidden = true;
     let text = "";
     try {
-      if ("BarcodeDetector" in window) {
-        const [found] = await new BarcodeDetector({ formats: ["qr_code"] }).detect(await createImageBitmap(file));
-        text = found?.rawValue ?? "";
-      }
+      text = await readQr(file);
     } catch {}
     try {
       const res = await fetch(qrBox.dataset.qrUpload, {
