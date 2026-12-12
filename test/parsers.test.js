@@ -120,3 +120,16 @@ test("BBVA Bre-B: amount, payer, key type, account, operation code, date year fi
   assert.equal(bbva.matches(squash(bbvaText()).replace("Valor recibido", "Valor enviado")), false, "only money that came in");
   for (const p of PARSERS.filter((p) => p !== bbva)) assert.equal(p.matches(text), false, `${p.id} must not read a BBVA notice`);
 });
+
+test("Bancolombia: \"recibiste un pago\" to a key, with \"conectado\" (masculine) and US-style cents", () => {
+  const text = "¡Listo! Todo salió bien con tus movimientos Bancolombia: TIENDAPRUEBA, recibiste un pago de ANA PRUEBA GOMEZ por $1.00 en tu cuenta *1234 conectado a la llave @tiendaprueba el 12/12/2026 a las 18:13. Con llaves es de una y gratis.";
+  assert.ok(bancolombia.matches(text));
+  assert.equal(PARSERS.find((p) => p.matches(text))?.id, "bancolombia");
+  const p = bancolombia.parse(text);
+  assert.equal(p.amountCents, 100);
+  assert.equal(p.payerName, "ANA PRUEBA GOMEZ");
+  assert.equal(p.accountHint, "*1234");
+  assert.equal(p.method, "breb");
+  assert.equal(p.methodText, "llave @tiendaprueba");
+  assert.equal(p.paidAt, "2026-12-12T23:13:00.000Z");
+});
