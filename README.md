@@ -54,7 +54,7 @@ arreglar el lector). Los pagos se borran a los `RETENTION_DAYS` días (180 por d
 |------------------|------------------------------------------|---------------|
 | `nequi_negocios` | "Detalle de tu venta por Bre-B"          | monto, estado, fecha, pagador, banco, referencia, número de transacción, método (QR/llave) |
 | `nequi`          | "¡Recibiste plata por Bre-B!"            | monto, pagador, banco de origen, fecha |
-| `bancolombia`    | "Alertas y Notificaciones" (transferencia recibida) | monto, pagador, cuenta (`*1234`), llave, fecha |
+| `bancolombia`    | "Alertas y Notificaciones" (transferencia o pago recibido, a cuenta o llave) | monto, pagador, cuenta (`*1234`), llave, fecha |
 | `lulo`           | "¡Recibiste plata por Bre-B!" (cuenta personal de Lulo bank) | monto, pagador, cuenta que recibe (`*1234`), número de transacción, fecha |
 | `bbva`           | "Recibiste dinero en tu cuenta a través de Bre-B." (`notificacionesbreb@bbva.com`) | monto, pagador, cuenta que recibe (`*1234`), tipo de llave, código de operación, fecha |
 

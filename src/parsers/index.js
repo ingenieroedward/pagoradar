@@ -16,7 +16,8 @@ export const BANK_IDS = PARSERS.map((p) => p.id);
 export const BANK_SENDERS = {
   nequi_negocios: "notificaciones@nequi.com.co",
   nequi: "notificaciones@nequi.com.co",
-  bancolombia: "alertasynotificaciones@an.notificacionesbancolombia.com",
+  // Bancolombia sends from two subdomains (an. and ayn.): the filter needs both.
+  bancolombia: "alertasynotificaciones@an.notificacionesbancolombia.com OR alertasynotificaciones@ayn.notificacionesbancolombia.com",
   lulo: "notificaciones@lulobank.com",
   bbva: "notificacionesbreb@bbva.com",
 };
